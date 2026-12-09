@@ -1,0 +1,46 @@
+# Deploys this static site to GitHub Pages from main.
+# enablement: true asks configure-pages to create the Pages site if needed.
+# The Actions GITHUB_TOKEN cannot create a Pages site (it has no
+# administration:write). Enable Pages once in the repo settings
+# (Settings → Pages → Source: GitHub Actions). After that, this workflow
+# can deploy. See README.md.
+
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "."
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
