@@ -241,10 +241,7 @@ section {
 }
 
 .hero-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(16rem, 0.8fr);
-  gap: 2.5rem;
-  align-items: start;
+  max-width: 44rem;
 }
 
 .cta-row {
@@ -292,28 +289,14 @@ button[type="submit"]:focus-visible {
   color: var(--green-text);
 }
 
-.glance {
-  margin: 0;
-  padding: 1.4rem 1.35rem 1.5rem;
-  background: var(--header);
-  color: var(--cream);
-}
-
-.glance .section-kicker {
-  color: #d7efe6;
-}
-
-.glance ul {
-  margin: 0;
-  padding-left: 1.15rem;
-}
-
-.glance li {
-  margin: 0.4rem 0;
-}
-
-.glance li::marker {
-  color: #9dcebc;
+.security-only {
+  max-width: 42rem;
+  margin: 1.5rem 0 0;
+  padding: 0.9rem 1rem;
+  border-left: 4px solid var(--green);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 #offer,
@@ -369,6 +352,12 @@ button[type="submit"]:focus-visible {
   border: 1px solid var(--line);
 }
 
+.who-card h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
 .who-card p {
   margin: 0;
   color: var(--ink-soft);
@@ -378,32 +367,9 @@ button[type="submit"]:focus-visible {
   background: var(--paper-deep);
 }
 
-.placeholder-tag {
-  display: inline-block;
-  margin: 0 0 0.85rem;
-  padding: 0.15rem 0.5rem;
-  border: 1px solid var(--banner-ink);
-  background: var(--banner-bg);
-  color: var(--banner-ink);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.ai-list {
-  max-width: 40rem;
+.ai-copy {
+  max-width: 42rem;
   margin: 0;
-  padding-left: 1.2rem;
-}
-
-.ai-list li {
-  margin: 0.45rem 0;
-  padding-left: 0.2rem;
-}
-
-.ai-list li::marker {
-  color: var(--green);
 }
 
 .quote-panel {
@@ -420,10 +386,7 @@ button[type="submit"]:focus-visible {
 }
 
 .contact-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: 2.5rem;
-  align-items: start;
+  max-width: 40rem;
 }
 
 form {
@@ -434,11 +397,9 @@ form {
   border: 1px solid var(--line);
 }
 
-.form-note {
-  margin: 0 0 0.85rem;
-  padding: 0.7rem 0.8rem;
-  background: var(--banner-bg);
-  color: var(--banner-ink);
+.privacy {
+  margin: 0.85rem 0 0;
+  color: var(--muted);
   font-size: 0.95rem;
 }
 
@@ -570,9 +531,7 @@ form button[type="submit"] {
 }
 
 @media (max-width: 800px) {
-  .hero-grid,
-  .who-grid,
-  .contact-layout {
+  .who-grid {
     grid-template-columns: 1fr;
   }
 
