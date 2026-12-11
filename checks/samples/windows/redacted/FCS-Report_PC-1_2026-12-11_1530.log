@@ -3,6 +3,7 @@ Folsom Cyber Shield - read-only assessment
 ============================================================
 Device label: PC-1
 Date: 2026-12-11 15:30
+Elevated: No
 Folsom Cyber Shield assessment log
 A failing check is recorded here and the run continues.
 
@@ -21,3 +22,4 @@ A failing check is recorded here and the run continues.
 [ok] Secure Boot
 [ok] TPM
 [ok] Startup programs
+

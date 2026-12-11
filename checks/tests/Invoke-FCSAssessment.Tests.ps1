@@ -268,12 +268,21 @@ Describe 'published sample report' {
         $shut.Json | Should -Match '"deviceLabel": "PC-1"'
         $shut.Json | Should -Match '"generated": "2026-12-11 15:30"'
         foreach ($blob in @($shut.Text, $shut.Json, $shut.Log)) {
-            foreach ($secret in @('Hale Family','Jordan','Sam Rivera','916-555-0142','Nick Ulrich','Browser popups','HALE-OFFICE','5CG1234ABC','3C-22-FB-1A-09-44','192.168.1.42')) {
+            foreach ($secret in @('Hale Family','Jordan Hale','Sam Rivera','916-555-0142','Nick Ulrich','Browser popups','HALE-OFFICE','5CG1234ABC','3C-22-FB-1A-09-44','192.168.1.42','203.0.113.9','198.51.100.20','OTHER-PC')) {
                 $blob | Should -Not -Match ([regex]::Escape($secret))
             }
+            $blob | Should -Not -Match 'compromised'
+            $blob | Should -Not -Match 'hacked'
         }
+        $shut.Text | Should -Match 'Jordan'
+        $shut.Json | Should -Match 'Jordan'
+        $shut.Text | Should -Match 'Looks normal'
+        $shut.Text | Should -Match 'Worth a look'
+        $shut.Json | Should -Match '"verdict": "Worth a look"'
+        $shut.Json | Should -Match 'Admin account other than the main user'
+        $shut.Json | Should -Match 'WORKSTATION1'
         $parsed = $shut.Json | ConvertFrom-Json
-        @($parsed.header.PSObject.Properties.Name) | Should -Be @('deviceLabel','generated')
+        @($parsed.header.PSObject.Properties.Name) | Should -Be @('deviceLabel','generated','elevated')
         $parsed.header.deviceLabel | Should -Be 'PC-1'
     }
 }
@@ -305,7 +314,7 @@ Describe 'the script file stays read-only' {
             '(?im)(?<![\w-])Start-Service\b'
             '(?im)(?<![\w-])Stop-Service\b'
             '(?im)(?<![\w-])Restart-Service\b'
-            '(?im)(?<![\w-])Start-Process\b'
+            '(?im)(?<![\w-])Start-Process\b(?! -FilePath powershell\.exe -Verb RunAs)'
             '(?im)(?<![\w-])Stop-Process\b'
             '(?im)(?<![\w-])Enable-[A-Za-z]'
             '(?im)(?<![\w-])Disable-[A-Za-z]'
@@ -324,6 +333,7 @@ Describe 'the script file stays read-only' {
             $code | Should -Not -Match $pattern
         }
         @($kept | Where-Object { $_ -match 'Out-File' }).Count | Should -Be 1
+        @($kept | Where-Object { $_ -match 'Start-Process' }).Count | Should -Be 1
         $code | Should -Not -Match '-NoNetwork:\[bool\]'
         $code | Should -Not -Match '-Redact:\[bool\]'
         $code | Should -Not -Match '@\(\$software\.Products\)'
@@ -418,5 +428,146 @@ Describe 'running the script' {
         $output | Should -Match 'This script is for Windows'
         $output | Should -Not -Match 'Step 1 of'
         Test-Path (Join-Path (Split-Path $script:WinScript -Parent) 'Reports') | Should -Be $false
+    }
+}
+
+Describe 'account verdicts' {
+    It 'uses the same plain reasons for the verdict and the findings' {
+        $asOf = [datetime]'2026-12-11T15:30:00'
+        $accounts = @(
+            [ordered]@{ name = 'Jordan'; enabled = $true; admin = $true; builtInAdministrator = $false; guest = $false; created = $null; lastLogon = '2026-12-11T09:00:00'; passwordNeverExpires = $false; passwordRequired = $true }
+            [ordered]@{ name = 'OldAdmin'; enabled = $true; admin = $true; builtInAdministrator = $false; guest = $false; created = $null; lastLogon = '2026-07-21T09:00:00'; passwordNeverExpires = $false; passwordRequired = $true }
+            [ordered]@{ name = 'NewUser'; enabled = $true; admin = $false; builtInAdministrator = $false; guest = $false; created = '2026-12-08T09:00:00'; lastLogon = '2026-12-10T09:00:00'; passwordNeverExpires = $false; passwordRequired = $true }
+            [ordered]@{ name = 'Quiet'; enabled = $true; admin = $false; builtInAdministrator = $false; guest = $false; created = $null; lastLogon = '2026-12-11T08:00:00'; passwordNeverExpires = $false; passwordRequired = $true }
+            [ordered]@{ name = 'Guest'; enabled = $true; admin = $false; builtInAdministrator = $false; guest = $true; created = $null; lastLogon = $null; passwordNeverExpires = $false; passwordRequired = $true }
+            [ordered]@{ name = 'Administrator'; enabled = $true; admin = $true; builtInAdministrator = $true; guest = $false; created = $null; lastLogon = '2026-12-10T08:00:00'; passwordNeverExpires = $true; passwordRequired = $false }
+        )
+        $signIns = [ordered]@{
+            successful = @([ordered]@{ account = 'Jordan'; sources = @([ordered]@{ logonType = 10; ip = '203.0.113.9'; workstation = 'OTHER-PC'; count = 1 }) })
+            failed = @([ordered]@{ account = 'NewUser'; sources = @([ordered]@{ count = 12; day = '2026-12-09'; ip = '198.51.100.20'; workstation = 'OTHER-PC' }) })
+            changes = @([ordered]@{ eventId = 4732; account = 'OldAdmin' })
+        }
+        $profiles = @([ordered]@{ path = 'C:\Users\TEMP.HALE-OFFICE'; accountName = $null; temporary = $true; orphan = $true })
+        $lines = @(Get-FCSAccountFindings -Accounts $accounts -Profiles $profiles -SignIns $signIns -MainUser 'Jordan' -AsOf $asOf)
+        ($accounts | Where-Object { $_.name -eq 'Quiet' }).verdict | Should -Be 'Looks normal'
+        ($accounts | Where-Object { $_.name -eq 'Quiet' }).reasons.Count | Should -Be 0
+        ($accounts | Where-Object { $_.name -eq 'OldAdmin' }).verdict | Should -Be 'Worth a look'
+        ($accounts | Where-Object { $_.name -eq 'OldAdmin' }).reasons | Should -Contain 'Admin account other than the main user'
+        ($accounts | Where-Object { $_.name -eq 'OldAdmin' }).reasons | Should -Contain 'Enabled but unused for 143 days'
+        ($accounts | Where-Object { $_.name -eq 'OldAdmin' }).reasons | Should -Contain 'Added to Administrators'
+        ($accounts | Where-Object { $_.name -eq 'NewUser' }).reasons | Should -Contain 'Created 3 days ago'
+        ($accounts | Where-Object { $_.name -eq 'NewUser' }).reasons | Should -Contain '12 failed sign-ins on 2026-12-09'
+        ($accounts | Where-Object { $_.name -eq 'Jordan' }).reasons | Should -Contain 'Remote Desktop sign-in from another computer'
+        ($accounts | Where-Object { $_.name -eq 'Jordan' }).reasons | Should -Not -Contain 'Admin account other than the main user'
+        ($accounts | Where-Object { $_.name -eq 'Guest' }).reasons | Should -Contain 'Guest account is enabled'
+        ($accounts | Where-Object { $_.name -eq 'Administrator' }).reasons | Should -Contain 'Built-in Administrator account is enabled'
+        ($accounts | Where-Object { $_.name -eq 'Administrator' }).reasons | Should -Contain 'Password never expires'
+        ($accounts | Where-Object { $_.name -eq 'Administrator' }).reasons | Should -Contain 'Password is not required'
+        ($lines -join "`n") | Should -Match 'OldAdmin: Enabled but unused for 143 days'
+        ($lines -join "`n") | Should -Match 'temporary profile'
+        ($lines -join "`n") | Should -Not -Match 'compromised|hacked'
+    }
+}
+
+Describe 'password managers, backup, and end of life' {
+    It 'detects Proton Pass 1.37.0 and does not treat JavaScript as Java' {
+        $products = @(
+            [ordered]@{ Name = 'Proton Pass'; Version = '1.37.0' }
+            [ordered]@{ Name = 'JavaScript Extension Sample'; Version = '1.0.0' }
+            [ordered]@{ Name = 'KeePassXC'; Version = '2.7.9' }
+        )
+        $hits = Get-FCSPasswordManagerHits -Products $products
+        @($hits | ForEach-Object { $_.Name }) | Should -Contain 'Proton Pass'
+        @($hits | ForEach-Object { $_.Name }) | Should -Contain 'KeePassXC'
+        @($hits | ForEach-Object { $_.Name }) | Should -Not -Contain 'KeePass'
+        $flags = Get-FCSSoftwareFlags -Products $products
+        @($flags.Notable | ForEach-Object { $_.Key }) | Should -Not -Contain 'Java'
+    }
+
+    It 'flags end-of-life runtimes and leaves the 2015-2022 redistributable alone' {
+        $products = @(
+            [ordered]@{ Name = 'Microsoft Windows Desktop Runtime - 6.0.36'; Version = '6.0.36' }
+            [ordered]@{ Name = 'Microsoft Visual C++ 2010 x64 Redistributable'; Version = '10.0.40219' }
+            [ordered]@{ Name = 'Microsoft Visual C++ 2015-2022 Redistributable'; Version = '14.40.33810' }
+            [ordered]@{ Name = 'Python 3.10.11'; Version = '3.10.11' }
+            [ordered]@{ Name = 'Microsoft .NET Framework 4.8'; Version = '4.8.0' }
+        )
+        $lines = @(Get-FCSEndOfLifeFindings $products)
+        ($lines -join "`n") | Should -Match 'Desktop Runtime - 6'
+        ($lines -join "`n") | Should -Not -Match 'Framework 4.8'
+        ($lines -join "`n") | Should -Match '2010'
+        ($lines -join "`n") | Should -Match 'Python 3.10'
+        ($lines -join "`n") | Should -Not -Match '2015-2022'
+        ($lines -join "`n") | Should -Match '2026-12-11'
+    }
+
+    It 'says no backup was evident when nothing was found' {
+        $lines = @(Get-FCSBackupFindings ([ordered]@{
+            FileHistory = 'off'
+            OneDriveKfm = 'off'
+            WindowsBackup = 'not found'
+            ThirdParty = @()
+            SystemRestore = [ordered]@{ CheckStatus = 'needs admin'; Count = $null }
+        }))
+        ($lines -join "`n") | Should -Match 'No backup was evident'
+    }
+}
+
+Describe 'elevation' {
+    It 'prompts only when the window is interactive and not already elevated' {
+        Get-FCSElevationDecision -IsElevated $false -NonInteractive $false -NoElevate $false | Should -Be 'prompt'
+        Get-FCSElevationDecision -IsElevated $true -NonInteractive $false -NoElevate $false | Should -Be 'continue'
+        Get-FCSElevationDecision -IsElevated $false -NonInteractive $true -NoElevate $false | Should -Be 'continue'
+        Get-FCSElevationDecision -IsElevated $false -NonInteractive $false -NoElevate $true | Should -Be 'continue'
+    }
+
+    It 'forwards bound parameters without a cast glued to the parameter name' {
+        $bound = @{ ClientName = 'Hale Family'; Redact = [switch]$true; NoNetwork = $false }
+        $line = Get-FCSRelaunchArguments -ScriptPath 'C:\Checks\Invoke-FCSAssessment.ps1' -Bound $bound
+        $line | Should -Match '-NoProfile -ExecutionPolicy Bypass -File'
+        $line | Should -Match 'Invoke-FCSAssessment.ps1'
+        $line | Should -Match '-ClientName "Hale Family"'
+        $line | Should -Match '-Redact'
+        $line | Should -Match '-NoNetwork:\$false'
+        $line | Should -Not -Match '-NoNetwork:\[bool\]'
+    }
+
+    It 'does not turn an unelevated TPM or Secure Boot into a missing-device finding' {
+        $assessment = [ordered]@{
+            secureBoot = [ordered]@{ CheckStatus = 'needs admin'; Enabled = $null }
+            tpm = [ordered]@{ CheckStatus = 'needs admin'; Present = $null; Ready = $null }
+        }
+        $lines = @(Get-FCSFindings $assessment)
+        ($lines -join "`n") | Should -Not -Match 'TPM is missing'
+        ($lines -join "`n") | Should -Not -Match 'Secure Boot is off'
+    }
+
+    It 'treats access-was-denied and proper-privileges as needs admin' {
+        (Test-FCSNeedsAdminMessage 'Unable to set proper privileges. Access was denied.') | Should -Be $true
+    }
+}
+
+Describe 'names, firewall list, and preserved account names' {
+    It 'tidies stray capitals and leaves labels and email alone' {
+        Format-FCSPersonName 'NIck' | Should -Be 'Nick'
+        Format-FCSPersonName 'ALl' | Should -Be 'All'
+        Format-FCSPersonName 'PC-1' | Should -Be 'PC-1'
+        Format-FCSPersonName 'sam@example.com' | Should -Be 'sam@example.com'
+    }
+
+    It 'prints firewall profiles from a Generic.List' {
+        $profiles = New-Object System.Collections.Generic.List[object]
+        $profiles.Add([ordered]@{ Name = 'Public'; Enabled = $true })
+        Get-FCSFirewallConsole -Profiles $profiles | Should -Be 'Public on'
+    }
+
+    It 'keeps an account name and redacts the sign-in workstation' {
+        $map = New-FCSRedactionMap -ComputerName 'HALE-OFFICE' -PreserveNames @('Jordan') -WorkstationNames @('OTHER-PC') -IpAddresses @('203.0.113.9')
+        $out = Invoke-FCSRedact -Text 'Jordan on OTHER-PC from 203.0.113.9 path C:\Users\Jordan' -Map $map -DeviceLabel 'PC-1'
+        $out | Should -Match 'Jordan'
+        $out | Should -Match 'C:\\Users\\Jordan'
+        $out | Should -Not -Match 'OTHER-PC'
+        $out | Should -Match 'WORKSTATION1'
+        $out | Should -Not -Match '203.0.113.9'
     }
 }

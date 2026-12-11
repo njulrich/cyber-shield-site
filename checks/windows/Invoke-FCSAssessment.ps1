@@ -25,7 +25,8 @@ param(
     [string]$Technician,
     [switch]$Redact,
     [bool]$NoNetwork = $true,
-    [switch]$NonInteractive
+    [switch]$NonInteractive,
+    [switch]$NoElevate
 )
 
 # ---------------------------------------------------------------------------
@@ -298,15 +299,15 @@ function Resolve-FCSIntake {
 
     if ($null -eq $Generated) { $when = Get-Date } else { $when = [datetime]$Generated }
     $intake = [ordered]@{
-        ClientName = $client.Trim()
-        ContactPerson = $contact.Trim()
+        ClientName = (Format-FCSPersonName $client)
+        ContactPerson = (Format-FCSPersonName $contact)
         ContactInfo = ([string]$info).Trim()
-        DeviceLabel = $label.Trim()
-        DeviceUser = $who.Trim()
+        DeviceLabel = (Format-FCSPersonName $label)
+        DeviceUser = (Format-FCSPersonName $who)
         Location = $place
         AuthorizationOnFile = $true
         Concern = $worry.Trim()
-        Technician = $tech.Trim()
+        Technician = (Format-FCSPersonName $tech)
         Generated = $when.ToString('yyyy-MM-ddTHH:mm:ss')
         GeneratedText = $when.ToString('yyyy-MM-dd HH:mm')
         Day = $when.ToString('yyyy-MM-dd')
@@ -320,6 +321,52 @@ function Resolve-FCSIntake {
     }
 }
 
+function Get-FCSElevatedLine {
+    param($Intake)
+    $yes = $false
+    if ($Intake -is [System.Collections.IDictionary] -and $Intake.Contains('Elevated')) {
+        $yes = [bool]$Intake['Elevated']
+    }
+    if ($yes) { return 'Elevated: Yes' }
+    return 'Elevated: No'
+}
+
+function Format-FCSSetOrNot {
+    param($Value)
+    if ($null -eq $Value) { return 'not set' }
+    if ("$Value" -eq '') { return 'not set' }
+    return [string]$Value
+}
+
+function Format-FCSNameWord {
+    param([string]$Word)
+    if ([string]::IsNullOrEmpty($Word)) { return $Word }
+    if ($Word -match '[0-9]') { return $Word }
+    $lettersOnly = $Word -replace '[^A-Za-z]', ''
+    if (-not $lettersOnly) { return $Word }
+    $allLower = $lettersOnly -ceq $lettersOnly.ToLower()
+    $allUpper = $lettersOnly -ceq $lettersOnly.ToUpper()
+    $secondUpper = $false
+    if ($Word.Length -ge 2 -and $Word.Substring(1, 1) -cmatch '[A-Z]') { $secondUpper = $true }
+    if ($allUpper -and $lettersOnly.Length -gt 1) { return $Word }
+    if ($allLower -or $secondUpper) {
+        if ($Word.Length -eq 1) { return $Word.ToUpper() }
+        return $Word.Substring(0, 1).ToUpper() + $Word.Substring(1).ToLower()
+    }
+    return $Word
+}
+
+function Format-FCSPersonName {
+    param([string]$Text)
+    if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
+    $trimmed = $Text.Trim()
+    if ($trimmed -match '@') { return $trimmed }
+    $parts = $trimmed -split '\s+'
+    $out = New-Object System.Collections.Generic.List[string]
+    foreach ($part in $parts) { $out.Add((Format-FCSNameWord $part)) }
+    return [string]::Join(' ', $out.ToArray())
+}
+
 function Format-FCSHeaderText {
     param($Intake, [bool]$Redacted, [string]$SaveNote)
     $lines = New-Object System.Collections.Generic.List[string]
@@ -330,6 +377,7 @@ function Format-FCSHeaderText {
         # Client, contact, location, concern, and technician are omitted on purpose.
         $lines.Add(('Device label: {0}' -f (Get-FCSProp $Intake 'DeviceLabel' '')))
         $lines.Add(('Date: {0}' -f (Get-FCSProp $Intake 'GeneratedText' '')))
+        $lines.Add((Get-FCSElevatedLine $Intake))
     } else {
         $lines.Add(('Client: {0}' -f (Get-FCSProp $Intake 'ClientName' '')))
         $lines.Add(('Contact: {0}' -f (Get-FCSProp $Intake 'ContactPerson' '')))
@@ -342,6 +390,7 @@ function Format-FCSHeaderText {
         $lines.Add(('Client main concern: {0}' -f (Get-FCSProp $Intake 'Concern' '')))
         $lines.Add(('Technician: {0}' -f (Get-FCSProp $Intake 'Technician' '')))
         $lines.Add(('Date: {0}' -f (Get-FCSProp $Intake 'GeneratedText' '')))
+        $lines.Add((Get-FCSElevatedLine $Intake))
     }
     if (-not [string]::IsNullOrWhiteSpace($SaveNote)) { $lines.Add($SaveNote) }
     return [string]::Join("`n", $lines.ToArray())
@@ -469,11 +518,14 @@ function New-FCSRedactionMap {
         [string[]]$IpAddresses = @(),
         [string[]]$ClientNames = @(),
         [string[]]$ContactValues = @(),
-        [string]$Technician = ''
+        [string]$Technician = '',
+        [string[]]$PreserveNames = @(),
+        [string[]]$WorkstationNames = @()
     )
     $map = [pscustomobject]@{
         Entries = (New-Object System.Collections.Generic.List[object])
         Seen = @{}
+        Preserve = @{}
         NextUser = 1
         NextSerial = 1
         NextMac = 1
@@ -481,7 +533,11 @@ function New-FCSRedactionMap {
         NextClient = 1
         NextContact = 1
         NextTech = 1
+        NextWorkstation = 1
         Order = 0
+    }
+    foreach ($keep in @($PreserveNames)) {
+        if (-not [string]::IsNullOrWhiteSpace($keep)) { $map.Preserve[$keep.Trim().ToLower()] = $true }
     }
     if ($ComputerName -and $ComputerName.Trim().Length -ge 2) {
         Add-FCSRedactionToken -Map $map -Kind 'computer' -Token $ComputerName.Trim()
@@ -513,6 +569,9 @@ function New-FCSRedactionMap {
     foreach ($ip in @($IpAddresses)) {
         Add-FCSRedactionToken -Map $map -Kind 'ip' -Token $ip
     }
+    foreach ($station in @($WorkstationNames)) {
+        Add-FCSRedactionToken -Map $map -Kind 'workstation' -Token $station
+    }
     return $map
 }
 
@@ -525,6 +584,7 @@ function Add-FCSRedactionToken {
     if ($token -eq '___FCSLABEL0___') { return }
     if ($Kind -eq 'serial' -and (Test-FCSSkipSerial $token)) { return }
     if ($Kind -eq 'domain' -and $token.ToLower() -eq 'workgroup') { return }
+    if ($Kind -eq 'user' -and $Map.Preserve -and $Map.Preserve.ContainsKey($token.ToLower())) { return }
 
     $forms = @($token)
     $seenKey = $Kind + '|' + $token.ToLower()
@@ -544,6 +604,7 @@ function Add-FCSRedactionToken {
         'client' { $placeholder = 'CLIENT{0}' -f $Map.NextClient; $Map.NextClient++ }
         'contact' { $placeholder = 'CONTACT{0}' -f $Map.NextContact; $Map.NextContact++ }
         'tech' { $placeholder = 'TECH{0}' -f $Map.NextTech; $Map.NextTech++ }
+        'workstation' { $placeholder = 'WORKSTATION{0}' -f $Map.NextWorkstation; $Map.NextWorkstation++ }
         'serial' { $placeholder = 'SERIAL{0}' -f $Map.NextSerial; $Map.NextSerial++ }
         'mac' { $placeholder = 'MAC{0}' -f $Map.NextMac; $Map.NextMac++ }
         'ip' { $placeholder = 'IP{0}' -f $Map.NextIp; $Map.NextIp++ }
@@ -605,6 +666,7 @@ function Protect-FCSProfilePaths {
             $m = $matches[$i]
             $folder = $m.Groups[1].Value
             if ($folder -match '^(?i)USER\d+$') { continue }
+            if ($Map.Preserve -and $Map.Preserve.ContainsKey($folder.ToLower())) { continue }
             Add-FCSRedactionToken -Map $Map -Kind 'user' -Token $folder
             $ph = $Map.Seen['user|' + $folder.ToLower()]
             if (-not $ph) { continue }
@@ -727,17 +789,54 @@ function Get-FCSRedactionSeed {
         $seenUsers[$key] = $true
         $users.Add($short)
     }
-    & $addUser ([string](Get-FCSProp (Get-FCSProp $Assessment 'os') 'UserName' ''))
-    $owner = [string](Get-FCSProp (Get-FCSProp $Assessment 'os') 'RegisteredOwner' '')
-    if ($owner -and $owner -notmatch '^(?i)microsoft$|^(?i)user$|to be filled by o\.e\.m\.$') {
-        & $addUser $owner
+    $preserve = New-Object System.Collections.Generic.List[string]
+    $preserveSeen = @{}
+    $addKeep = {
+        param([string]$Name)
+        if ([string]::IsNullOrWhiteSpace($Name)) { return }
+        $short = $Name.Trim()
+        if ($short -match '\\') { $short = ($short -split '\\')[-1] }
+        $key = $short.ToLower()
+        if ($preserveSeen.ContainsKey($key)) { return }
+        $preserveSeen[$key] = $true
+        $preserve.Add($short)
+    }
+    & $addKeep ([string](Get-FCSProp (Get-FCSProp $Assessment 'os') 'UserName' ''))
+    foreach ($acct in (ConvertTo-FCSList (Get-FCSProp (Get-FCSProp $Assessment 'accounts') 'Accounts' @()))) {
+        & $addKeep ([string](Get-FCSProp $acct 'name' ''))
     }
     foreach ($member in (ConvertTo-FCSList (Get-FCSProp (Get-FCSProp $Assessment 'administrators') 'Members' @()))) {
-        & $addUser ([string](Get-FCSProp $member 'Name' ''))
+        & $addKeep ([string](Get-FCSProp $member 'Name' ''))
     }
     $intake = Get-FCSProp $Assessment 'intake'
-    & $addUser ([string](Get-FCSProp $intake 'ContactPerson' ''))
-    & $addUser ([string](Get-FCSProp $intake 'DeviceUser' ''))
+    $owner = [string](Get-FCSProp (Get-FCSProp $Assessment 'os') 'RegisteredOwner' '')
+    if ($owner -and $owner -notmatch '^(?i)microsoft$|^(?i)user$|to be filled by o\.e\.m\.$' -and -not $preserveSeen.ContainsKey($owner.Trim().ToLower())) {
+        & $addUser $owner
+    }
+    $contactPerson = [string](Get-FCSProp $intake 'ContactPerson' '')
+    $deviceUser = [string](Get-FCSProp $intake 'DeviceUser' '')
+    if ($contactPerson -and -not $preserveSeen.ContainsKey($contactPerson.Trim().ToLower())) { & $addUser $contactPerson }
+    if ($deviceUser -and -not $preserveSeen.ContainsKey($deviceUser.Trim().ToLower())) { & $addUser $deviceUser }
+    $stations = New-Object System.Collections.Generic.List[string]
+    $extraIps = New-Object System.Collections.Generic.List[string]
+    $stationSeen = @{}
+    $signIns = Get-FCSProp (Get-FCSProp $Assessment 'accounts') 'SignIns'
+    foreach ($bucketName in @('successful','failed')) {
+        foreach ($row in (ConvertTo-FCSList (Get-FCSProp $signIns $bucketName @()))) {
+            foreach ($src in (ConvertTo-FCSList (Get-FCSProp $row 'sources' @()))) {
+                $station = [string](Get-FCSProp $src 'workstation' '')
+                if ([string]::IsNullOrWhiteSpace($station) -or $station -eq '-') { continue }
+                $skey = $station.ToLower()
+                if ($stationSeen.ContainsKey($skey)) { continue }
+                if ($preserveSeen.ContainsKey($skey)) { continue }
+                if ($computer -and $skey -eq $computer.ToLower()) { continue }
+                $stationSeen[$skey] = $true
+                $stations.Add($station)
+                $ip = [string](Get-FCSProp $src 'ip' '')
+                if ($ip -and $ip -ne '-' -and $ip -notmatch '^fe80:') { $extraIps.Add($ip) }
+            }
+        }
+    }
 
     $serials = New-Object System.Collections.Generic.List[string]
     foreach ($key in @('BiosSerial','BoardSerial')) {
@@ -753,6 +852,7 @@ function Get-FCSRedactionSeed {
             if ($ip) { $ips.Add([string]$ip) }
         }
     }
+    foreach ($extraIp in $extraIps) { $ips.Add($extraIp) }
     $clients = @()
     $clientName = [string](Get-FCSProp $intake 'ClientName' '')
     if ($clientName) { $clients = @($clientName) }
@@ -769,6 +869,8 @@ function Get-FCSRedactionSeed {
         ClientNames = [string[]]$clients
         ContactValues = [string[]]$contacts
         Technician = [string](Get-FCSProp $intake 'Technician' '')
+        PreserveNames = [string[]]@($preserve.ToArray())
+        WorkstationNames = [string[]]@($stations.ToArray())
     }
 }
 
@@ -1101,18 +1203,19 @@ function Get-FCSFindings {
         $found.Add('Remote Desktop is on.')
     }
     $secure = Get-FCSProp $Assessment 'secureBoot'
-    if ((Get-FCSProp $secure 'CheckStatus') -eq 'needs admin') { $found.Add('Secure Boot needs admin.') }
-    elseif ((Get-FCSProp $secure 'Enabled') -eq $false) { $found.Add('Secure Boot is off.') }
-    elseif ($null -eq (Get-FCSProp $secure 'Enabled') -and (Get-FCSProp $secure 'Note')) {
-        $found.Add([string](Get-FCSProp $secure 'Note'))
+    if ((Get-FCSProp $secure 'CheckStatus') -ne 'needs admin') {
+        if ((Get-FCSProp $secure 'Enabled') -eq $false) { $found.Add('Secure Boot is off.') }
+        elseif ($null -eq (Get-FCSProp $secure 'Enabled') -and (Get-FCSProp $secure 'Note')) {
+            $found.Add([string](Get-FCSProp $secure 'Note'))
+        }
     }
     $tpm = Get-FCSProp $Assessment 'tpm'
-    $present = Get-FCSProp $tpm 'Present'
-    $ready = Get-FCSProp $tpm 'Ready'
-    if ((Get-FCSProp $tpm 'CheckStatus') -eq 'needs admin' -and $null -eq $present) {
-        $found.Add('TPM needs admin.')
-    } elseif ($present -eq $false -or ($present -eq $true -and $ready -eq $false)) {
-        $found.Add('TPM is missing or not ready.')
+    if ((Get-FCSProp $tpm 'CheckStatus') -ne 'needs admin') {
+        $present = Get-FCSProp $tpm 'Present'
+        $ready = Get-FCSProp $tpm 'Ready'
+        if ($present -eq $false -or ($present -eq $true -and $ready -eq $false)) {
+            $found.Add('TPM is missing or not ready.')
+        }
     }
     $screen = Get-FCSProp $Assessment 'screenLock'
     if ($screen) {
@@ -1138,9 +1241,595 @@ function Get-FCSFindings {
             $found.Add(('{0} could not be read. See the check log.' -f [string](Get-FCSProp $entry 'Name' 'A check')))
         }
     }
+    foreach ($line in (Get-FCSPasswordManagerFindings (Get-FCSProp $Assessment 'passwordManagers'))) { $found.Add($line) }
+    foreach ($line in (Get-FCSBackupFindings (Get-FCSProp $Assessment 'backup'))) { $found.Add($line) }
+    foreach ($line in (Get-FCSEndOfLifeFindings (Get-FCSProp (Get-FCSProp $Assessment 'software') 'Products'))) { $found.Add($line) }
+    foreach ($line in (Get-FCSAccountFindings -Accounts (Get-FCSProp (Get-FCSProp $Assessment 'accounts') 'Accounts') -Profiles (Get-FCSProp (Get-FCSProp $Assessment 'accounts') 'Profiles') -SignIns (Get-FCSProp (Get-FCSProp $Assessment 'accounts') 'SignIns') -MainUser ([string](Get-FCSProp (Get-FCSProp $Assessment 'os') 'UserName' '')) -AsOf (Get-Date))) { $found.Add($line) }
     if ($found.Count -eq 0) { $found.Add('No issues stood out in this list.') }
     foreach ($line in $found) { Write-Output $line }
 }
+
+
+# --- Elevation, software support, accounts ---------------------------------
+$script:FCSSoftwareSupportAsOf = '2026-12-11'
+
+function Get-FCSElevationDecision {
+    param([bool]$IsElevated, [bool]$NonInteractive, [bool]$NoElevate)
+    if ($IsElevated) { return 'continue' }
+    if ($NonInteractive) { return 'continue' }
+    if ($NoElevate) { return 'continue' }
+    return 'prompt'
+}
+
+function Format-FCSQuotedArg {
+    param([string]$Text)
+    return '"' + ($Text -replace '"', '""') + '"'
+}
+
+function Get-FCSRelaunchArguments {
+    param([string]$ScriptPath, $Bound)
+    $pieces = New-Object System.Collections.Generic.List[string]
+    $pieces.Add('-NoProfile')
+    $pieces.Add('-ExecutionPolicy')
+    $pieces.Add('Bypass')
+    $pieces.Add('-File')
+    $pieces.Add((Format-FCSQuotedArg $ScriptPath))
+    $names = Get-FCSDictionaryKeys $Bound
+    $sorted = New-Object System.Collections.Generic.List[string]
+    foreach ($name in $names) { $sorted.Add([string]$name) }
+    $sorted.Sort()
+    foreach ($key in $sorted) {
+        $value = $Bound[$key]
+        if ($value -is [System.Management.Automation.SwitchParameter]) {
+            if ($value.IsPresent) { $pieces.Add('-' + $key) }
+        } elseif ($value -is [bool]) {
+            if ($value) { $pieces.Add('-' + $key + ':$true') } else { $pieces.Add('-' + $key + ':$false') }
+        } else {
+            $pieces.Add('-' + $key)
+            $pieces.Add((Format-FCSQuotedArg ([string]$value)))
+        }
+    }
+    return [string]::Join(' ', $pieces.ToArray())
+}
+
+function Start-FCSElevatedRelaunch {
+    # Opens the same read-only script. It does not change PC settings.
+    param([string]$ArgumentList)
+    Start-Process -FilePath powershell.exe -Verb RunAs -ArgumentList $ArgumentList
+}
+
+function Get-FCSPasswordManagerCatalog {
+    return @(
+        @{ Name = 'Proton Pass'; Pattern = '(?i)Proton\s*Pass' }
+        @{ Name = 'Bitwarden'; Pattern = '(?i)Bitwarden' }
+        @{ Name = '1Password'; Pattern = '(?i)1Password' }
+        @{ Name = 'LastPass'; Pattern = '(?i)LastPass' }
+        @{ Name = 'Dashlane'; Pattern = '(?i)Dashlane' }
+        @{ Name = 'Keeper'; Pattern = '(?i)\bKeeper\b' }
+        @{ Name = 'KeePassXC'; Pattern = '(?i)KeePassXC' }
+        @{ Name = 'KeePass'; Pattern = '(?i)KeePass(?!XC)' }
+        @{ Name = 'NordPass'; Pattern = '(?i)NordPass' }
+        @{ Name = 'RoboForm'; Pattern = '(?i)RoboForm' }
+        @{ Name = 'Enpass'; Pattern = '(?i)Enpass' }
+    )
+}
+
+function Get-FCSPasswordManagerHits {
+    param($Products)
+    $found = New-Object System.Collections.Generic.List[object]
+    $seen = @{}
+    foreach ($product in (Copy-FCSListItems $Products)) {
+        $name = [string](Get-FCSProp $product 'Name' '')
+        if (-not $name) { continue }
+        foreach ($item in (Get-FCSPasswordManagerCatalog)) {
+            if ($seen.ContainsKey($item.Name)) { continue }
+            if ($name -match $item.Pattern) {
+                $seen[$item.Name] = $true
+                $found.Add([ordered]@{ Name = $item.Name; Version = [string](Get-FCSProp $product 'Version' ''); Source = 'installed program' })
+            }
+        }
+    }
+    Write-Output -NoEnumerate $found
+}
+
+function Get-FCSPasswordManagerFindings {
+    param($Result)
+    if ($null -eq $Result) { return }
+    $found = ConvertTo-FCSList (Get-FCSProp $Result 'Found')
+    if ($found.Count -eq 0) { Write-Output 'No password manager was found.' }
+}
+
+function Get-FCSEndOfLifeFindings {
+    param($Products)
+    foreach ($product in (Copy-FCSListItems $Products)) {
+        $name = [string](Get-FCSProp $product 'Name' '')
+        if (-not $name) { continue }
+        $note = $null
+        if ($name -match '(?i)Visual C\+\+ (2005|2008|2010|2012|2013)\b' -and $name -notmatch '(?i)2015|2017|2019|2022') {
+            $note = 'Visual C++ ' + $Matches[1] + ' redistributable is out of support'
+        } elseif ($name -notmatch '(?i)\.NET Framework' -and $name -match '(?i)(?:Windows Desktop Runtime|\.NET(?: Core)?)[^\d]*([0-9]+)') {
+            $major = [int]$Matches[1]
+            if ($major -le 6) { $note = '.NET ' + $major + ' is out of support (ended by 2024-11-12)' }
+            elseif ($major -eq 7) { $note = '.NET 7 is out of support (ended 2024-05-14)' }
+            elseif ($major -eq 8) { $note = '.NET 8 is out of support (ended 2026-11-10)' }
+            elseif ($major -eq 9) { $note = '.NET 9 is out of support (ended 2026-05-12)' }
+        } elseif ($name -match '(?i)\bPython\s+([0-9]+)\.([0-9]+)') {
+            $pyMaj = [int]$Matches[1]
+            $pyMin = [int]$Matches[2]
+            $pyEnded = $false
+            if ($pyMaj -lt 3) { $pyEnded = $true }
+            elseif ($pyMaj -eq 3 -and $pyMin -le 10) { $pyEnded = $true }
+            if ($pyEnded) { $note = 'Python ' + $pyMaj + '.' + $pyMin + ' is past end of life' }
+        }
+        if ($note) { Write-Output ($name + ' is worth a look: ' + $note + '. Software support table copied ' + $script:FCSSoftwareSupportAsOf + '.') }
+    }
+}
+
+function Get-FCSBackupFindings {
+    param($Backup)
+    if ($null -eq $Backup) { return }
+    $evident = $false
+    if ((Get-FCSProp $Backup 'FileHistory') -eq 'on') { $evident = $true }
+    if ((Get-FCSProp $Backup 'OneDriveKfm') -eq 'on') { $evident = $true }
+    if ((Get-FCSProp $Backup 'WindowsBackup') -eq 'present') { $evident = $true }
+    if ((ConvertTo-FCSList (Get-FCSProp $Backup 'ThirdParty')).Count -gt 0) { $evident = $true }
+    $restore = Get-FCSProp $Backup 'SystemRestore'
+    $count = Get-FCSProp $restore 'Count'
+    if ($null -ne $count -and "$count" -ne '' -and [int]$count -gt 0) { $evident = $true }
+    if ($evident) { return }
+    if ((Get-FCSProp $restore 'CheckStatus') -eq 'needs admin') {
+        Write-Output 'No backup was evident from File History, OneDrive folder backup, or a backup program. System Restore needs admin to read.'
+    } else {
+        Write-Output 'No backup was evident.'
+    }
+}
+
+function Get-FCSShortName {
+    param([string]$Name)
+    if ([string]::IsNullOrWhiteSpace($Name)) { return '' }
+    $short = $Name.Trim()
+    if ($short -match '\\') { $short = ($short -split '\\')[-1] }
+    return $short
+}
+
+function Get-FCSDaysSince {
+    param($When, [datetime]$AsOf)
+    if ($null -eq $When -or "$When" -eq '') { return $null }
+    $parsed = $null
+    if ($When -is [datetime]) { $parsed = $When }
+    else {
+        try { $parsed = [datetime]::Parse([string]$When) } catch { return $null }
+    }
+    return [int][Math]::Floor(($AsOf.Date - $parsed.Date).TotalDays)
+}
+
+function Add-FCSAccountReason {
+    param($Account, [string]$Reason)
+    if (-not $Account.Contains('reasons') -or $null -eq $Account['reasons']) {
+        $Account['reasons'] = (New-Object System.Collections.Generic.List[string])
+    }
+    if (-not $Account['reasons'].Contains($Reason)) { $Account['reasons'].Add($Reason) }
+}
+
+function Get-FCSAccountFindings {
+    param($Accounts, $Profiles, $SignIns, [string]$MainUser, [datetime]$AsOf = ([datetime]'2026-12-11'))
+    $main = (Get-FCSShortName $MainUser).ToLower()
+    $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($account in (Copy-FCSListItems $Accounts)) {
+        if (-not ($account -is [System.Collections.IDictionary])) { continue }
+        if ($account.Contains('reasons')) { $account['reasons'] = (New-Object System.Collections.Generic.List[string]) }
+        $name = [string](Get-FCSProp $account 'name' '')
+        $enabled = (Get-FCSProp $account 'enabled') -eq $true
+        $admin = (Get-FCSProp $account 'admin') -eq $true
+        $guest = (Get-FCSProp $account 'guest') -eq $true -or $name.ToLower() -eq 'guest'
+        $builtIn = (Get-FCSProp $account 'builtInAdministrator') -eq $true
+        if ($enabled -and $guest) { Add-FCSAccountReason $account 'Guest account is enabled' }
+        if ($enabled -and $builtIn) { Add-FCSAccountReason $account 'Built-in Administrator account is enabled' }
+        if ($admin -and $name.ToLower() -eq $main -and $main -ne '') { Add-FCSAccountReason $account 'Signed-in user is a local administrator. A standard daily account is safer' }
+        elseif ($admin -and $name.ToLower() -ne $main) { Add-FCSAccountReason $account 'Admin account other than the main user' }
+        $createdDays = Get-FCSDaysSince (Get-FCSProp $account 'created') $AsOf
+        if ($null -ne $createdDays -and $createdDays -ge 0 -and $createdDays -le 30) {
+            if ($createdDays -eq 0) { Add-FCSAccountReason $account 'Created today' }
+            elseif ($createdDays -eq 1) { Add-FCSAccountReason $account 'Created 1 day ago' }
+            else { Add-FCSAccountReason $account ('Created ' + $createdDays + ' days ago') }
+        }
+        if ($enabled) {
+            $last = Get-FCSProp $account 'lastLogon'
+            if ($null -eq $last -or "$last" -eq '') { Add-FCSAccountReason $account 'Enabled but never used' }
+            else {
+                $idle = Get-FCSDaysSince $last $AsOf
+                if ($null -ne $idle -and $idle -ge 90) { Add-FCSAccountReason $account ('Enabled but unused for ' + $idle + ' days') }
+            }
+            if ((Get-FCSProp $account 'passwordNeverExpires') -eq $true) { Add-FCSAccountReason $account 'Password never expires' }
+            if ((Get-FCSProp $account 'passwordRequired') -eq $false) { Add-FCSAccountReason $account 'Password is not required' }
+        }
+        foreach ($ok in (ConvertTo-FCSList (Get-FCSProp $SignIns 'successful' @()))) {
+            if ((Get-FCSShortName ([string](Get-FCSProp $ok 'account' ''))).ToLower() -ne $name.ToLower()) { continue }
+            foreach ($src in (ConvertTo-FCSList (Get-FCSProp $ok 'sources' @()))) {
+                $ip = [string](Get-FCSProp $src 'ip' '')
+                $kind = 0
+                $rawKind = Get-FCSProp $src 'logonType'
+                if ($null -ne $rawKind -and "$rawKind" -ne '') { $kind = [int]$rawKind }
+                $remote = $ip -and $ip -ne '-' -and $ip -ne '127.0.0.1' -and $ip -ne '::1' -and $ip -notmatch '^fe80:'
+                if ($remote -and $kind -eq 10) { Add-FCSAccountReason $account 'Remote Desktop sign-in from another computer' }
+                elseif ($remote -and $kind -eq 3) { Add-FCSAccountReason $account 'Network sign-in from another computer' }
+            }
+        }
+        foreach ($bad in (ConvertTo-FCSList (Get-FCSProp $SignIns 'failed' @()))) {
+            if ((Get-FCSShortName ([string](Get-FCSProp $bad 'account' ''))).ToLower() -ne $name.ToLower()) { continue }
+            foreach ($src in (ConvertTo-FCSList (Get-FCSProp $bad 'sources' @()))) {
+                $count = Get-FCSProp $src 'count'
+                $day = [string](Get-FCSProp $src 'day' '')
+                if ($null -ne $count -and [int]$count -ge 10) {
+                    $text = [string]$count + ' failed sign-ins'
+                    if ($day) { $text = $text + ' on ' + $day }
+                    Add-FCSAccountReason $account $text
+                }
+            }
+        }
+        foreach ($change in (ConvertTo-FCSList (Get-FCSProp $SignIns 'changes' @()))) {
+            $eventId = Get-FCSProp $change 'eventId'
+            if ("$eventId" -ne '4732') { continue }
+            if ((Get-FCSShortName ([string](Get-FCSProp $change 'account' ''))).ToLower() -ne $name.ToLower()) { continue }
+            Add-FCSAccountReason $account 'Added to Administrators'
+        }
+        foreach ($profile in (Copy-FCSListItems $Profiles)) {
+            $linked = [string](Get-FCSProp $profile 'accountName' '')
+            if ($linked.ToLower() -ne $name.ToLower()) { continue }
+            if ((Get-FCSProp $profile 'temporary') -eq $true) { Add-FCSAccountReason $account 'Temporary profile on disk' }
+            if ((Get-FCSProp $profile 'orphan') -eq $true) { Add-FCSAccountReason $account 'Profile does not match a current account' }
+        }
+        $reasons = $account['reasons']
+        $reasonCount = 0
+        if ($reasons) { $reasonCount = $reasons.Count }
+        if ($reasonCount -gt 0) {
+            $account['verdict'] = 'Worth a look'
+            foreach ($reason in $reasons) { $lines.Add($name + ': ' + $reason + '.') }
+        } else {
+            $account['verdict'] = 'Looks normal'
+            if (-not $account.Contains('reasons')) { $account['reasons'] = (New-Object System.Collections.Generic.List[string]) }
+        }
+    }
+    foreach ($profile in (Copy-FCSListItems $Profiles)) {
+        $linked = [string](Get-FCSProp $profile 'accountName' '')
+        if ($linked) { continue }
+        $path = [string](Get-FCSProp $profile 'path' '')
+        if ((Get-FCSProp $profile 'temporary') -eq $true) { $lines.Add('Profile ' + $path + ' is worth a look: temporary profile.') }
+        elseif ((Get-FCSProp $profile 'orphan') -eq $true) { $lines.Add('Profile ' + $path + ' is worth a look: it does not match a current account.') }
+    }
+    foreach ($line in $lines) { Write-Output $line }
+}
+
+function Test-FCSNoiseAccount {
+    param([string]$Name)
+    if ([string]::IsNullOrWhiteSpace($Name)) { return $true }
+    if ($Name.EndsWith('$')) { return $true }
+    $upper = $Name.ToUpper()
+    if ($upper -eq 'ANONYMOUS LOGON' -or $upper -eq 'SYSTEM' -or $upper -eq 'LOCAL SERVICE' -or $upper -eq 'NETWORK SERVICE') { return $true }
+    if ($upper.StartsWith('DWM-') -or $upper.StartsWith('UMFD-')) { return $true }
+    return $false
+}
+
+function ConvertTo-FCSIso {
+    param($Value)
+    if ($null -eq $Value -or "$Value" -eq '') { return $null }
+    if ($Value -is [datetime]) {
+        if ($Value.Year -ge 9999 -or $Value.Year -le 1601) { return $null }
+        return $Value.ToString('yyyy-MM-ddTHH:mm:ss')
+    }
+    return [string]$Value
+}
+
+function Get-FCSPasswordManagers {
+    $hits = Get-FCSPasswordManagerHits -Products (Get-FCSProp (Get-FCSInstalledSoftware) 'Products')
+    $console = 'No password manager was found.'
+    if ($hits.Count -gt 0) {
+        $names = New-Object System.Collections.Generic.List[string]
+        foreach ($hit in $hits) { $names.Add([string]$hit.Name) }
+        $console = [string]::Join(', ', $names.ToArray())
+    }
+    return [ordered]@{ Found = $hits; ConsoleResult = $console }
+}
+
+function Get-FCSBackupThirdPartyHits {
+    param($Products)
+    $catalog = @(
+        @{ Name = 'Backblaze'; Pattern = '(?i)Backblaze' }
+        @{ Name = 'Carbonite'; Pattern = '(?i)Carbonite' }
+        @{ Name = 'Acronis'; Pattern = '(?i)Acronis' }
+        @{ Name = 'Macrium'; Pattern = '(?i)Macrium' }
+        @{ Name = 'Veeam'; Pattern = '(?i)Veeam' }
+        @{ Name = 'iDrive'; Pattern = '(?i)iDrive' }
+    )
+    $found = New-Object System.Collections.Generic.List[object]
+    $seen = @{}
+    foreach ($product in (Copy-FCSListItems $Products)) {
+        $name = [string](Get-FCSProp $product 'Name' '')
+        foreach ($item in $catalog) {
+            if ($seen.ContainsKey($item.Name)) { continue }
+            if ($name -and $name -match $item.Pattern) {
+                $seen[$item.Name] = $true
+                $found.Add([ordered]@{ Name = $item.Name; Version = [string](Get-FCSProp $product 'Version' '') })
+            }
+        }
+    }
+    Write-Output -NoEnumerate $found
+}
+
+function Get-FCSBackupStatus {
+    param($Products, [bool]$IsAdmin)
+    $fileHistory = 'off'
+    try {
+        $cfg = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\FileHistory\Configuration\Config1.xml'
+        if (Test-Path -LiteralPath $cfg) { $fileHistory = 'on' }
+        $svc = Get-Service -Name fhsvc -ErrorAction Stop
+        if ([string]$svc.StartType -eq 'Automatic' -or [string]$svc.Status -eq 'Running') { $fileHistory = 'on' }
+    } catch { }
+    $kfm = 'off'
+    try {
+        $shell = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction Stop
+        foreach ($propName in @('Desktop','Personal','My Pictures')) {
+            $prop = $shell.PSObject.Properties[$propName]
+            if ($prop -and [string]$prop.Value -match '(?i)\\OneDrive') { $kfm = 'on' }
+        }
+    } catch { }
+    $windowsBackup = 'not found'
+    if (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsBackup') { $windowsBackup = 'present' }
+    $restore = [ordered]@{ CheckStatus = 'ok'; Count = 0; Latest = $null }
+    if (-not $IsAdmin) {
+        $restore = [ordered]@{ CheckStatus = 'needs admin'; Count = $null; Latest = $null }
+    } else {
+        try {
+            $points = @(Get-ComputerRestorePoint -ErrorAction Stop)
+            $restore.Count = $points.Count
+        } catch {
+            if (Test-FCSNeedsAdminMessage $_.Exception.Message) { $restore.CheckStatus = 'needs admin' }
+        }
+    }
+    $third = Get-FCSBackupThirdPartyHits $Products
+    $bits = New-Object System.Collections.Generic.List[string]
+    $bits.Add('File History ' + $fileHistory)
+    $bits.Add('OneDrive folder backup ' + $kfm)
+    if ($third.Count -gt 0) { $bits.Add($third.Count.ToString() + ' backup program(s)') }
+    return [ordered]@{
+        FileHistory = $fileHistory
+        OneDriveKfm = $kfm
+        WindowsBackup = $windowsBackup
+        SystemRestore = $restore
+        ThirdParty = $third
+        ConsoleResult = [string]::Join('; ', $bits.ToArray())
+    }
+}
+
+function New-FCSAccountRecord {
+    param($User, [bool]$IsAdminFlag)
+    $sid = ''
+    if ($User.SID) { $sid = [string]$User.SID }
+    $rid = 0
+    if ($sid -match '-(\d+)$') { $rid = [int]$Matches[1] }
+    $name = [string]$User.Name
+    $never = $false
+    $expires = $null
+    if ($User.PSObject.Properties['PasswordExpires']) {
+        $expires = ConvertTo-FCSIso $User.PasswordExpires
+        if ($null -eq $User.PasswordExpires) { $never = $true }
+        elseif ($User.PasswordExpires -is [datetime] -and $User.PasswordExpires.Year -ge 9999) { $never = $true; $expires = $null }
+    }
+    $kind = 'local'
+    if ($User.PSObject.Properties['PrincipalSource'] -and [string]$User.PrincipalSource -eq 'MicrosoftAccount') { $kind = 'microsoft' }
+    $guest = ($rid -eq 501) -or ($name.ToLower() -eq 'guest')
+    return [ordered]@{
+        name = $name
+        enabled = [bool]$User.Enabled
+        admin = $IsAdminFlag
+        sid = $sid
+        rid = $rid
+        created = $null
+        lastLogon = (ConvertTo-FCSIso $User.LastLogon)
+        passwordLastSet = (ConvertTo-FCSIso $User.PasswordLastSet)
+        passwordNeverExpires = $never
+        passwordExpires = $expires
+        passwordRequired = [bool]$User.PasswordRequired
+        accountKind = $kind
+        builtInAdministrator = ($rid -eq 500)
+        guest = $guest
+        verdict = 'Looks normal'
+        reasons = (New-Object System.Collections.Generic.List[string])
+    }
+}
+
+function Get-FCSAccountsAndSignIns {
+    param([bool]$IsAdmin, [string]$MainUser)
+    $adminNames = @{}
+    try {
+        $group = Get-LocalGroup -SID 'S-1-5-32-544' -ErrorAction Stop
+        foreach ($member in @(Get-LocalGroupMember -Group $group.Name -ErrorAction Stop)) {
+            $adminNames[(Get-FCSShortName ([string]$member.Name)).ToLower()] = $true
+        }
+    } catch { }
+    $accounts = New-Object System.Collections.Generic.List[object]
+    try {
+        foreach ($user in @(Get-LocalUser -ErrorAction Stop)) {
+            $isAdminFlag = $adminNames.ContainsKey($user.Name.ToLower())
+            $accounts.Add((New-FCSAccountRecord -User $user -IsAdminFlag $isAdminFlag))
+        }
+    } catch {
+        foreach ($user in @(Get-CimInstance -ClassName Win32_UserAccount -Filter 'LocalAccount=True' -ErrorAction Stop)) {
+            $accounts.Add([ordered]@{
+                name = [string]$user.Name
+                enabled = -not [bool]$user.Disabled
+                admin = $adminNames.ContainsKey($user.Name.ToLower())
+                sid = [string]$user.SID
+                rid = $(if ([string]$user.SID -match '-(\d+)$') { [int]$Matches[1] } else { 0 })
+                created = $null
+                lastLogon = $null
+                passwordLastSet = $null
+                passwordNeverExpires = -not [bool]$user.PasswordExpires
+                passwordExpires = $null
+                passwordRequired = [bool]$user.PasswordRequired
+                accountKind = 'local'
+                builtInAdministrator = ([string]$user.SID -match '-500$')
+                guest = ($user.Name -eq 'Guest')
+                verdict = 'Looks normal'
+                reasons = (New-Object System.Collections.Generic.List[string])
+            })
+        }
+    }
+    $known = @{}
+    foreach ($account in $accounts) { if ($account.sid) { $known[$account.sid] = [string]$account.name } }
+    $profiles = New-Object System.Collections.Generic.List[object]
+    try {
+        foreach ($profile in @(Get-CimInstance -ClassName Win32_UserProfile -ErrorAction Stop)) {
+            $path = [string]$profile.LocalPath
+            $sid = [string]$profile.SID
+            $leaf = ''
+            if ($path) { $leaf = Split-Path -Leaf $path }
+            $temp = $false
+            if ($leaf -match '(?i)^TEMP(\.|$)') { $temp = $true }
+            $special = [bool]$profile.Special
+            $orphan = (-not $special) -and (-not $known.ContainsKey($sid))
+            $linked = $null
+            if ($known.ContainsKey($sid)) { $linked = $known[$sid] }
+            $profiles.Add([ordered]@{
+                path = $path
+                sid = $sid
+                lastUseTime = (ConvertTo-FCSIso $profile.LastUseTime)
+                special = $special
+                loaded = [bool]$profile.Loaded
+                accountName = $linked
+                orphan = $orphan
+                temporary = $temp
+            })
+        }
+    } catch { }
+    $signIns = [ordered]@{
+        readable = $false
+        windowDays = 30
+        successful = (New-Object System.Collections.Generic.List[object])
+        failed = (New-Object System.Collections.Generic.List[object])
+        changes = (New-Object System.Collections.Generic.List[object])
+    }
+    if (-not $IsAdmin) {
+        $signIns.readable = $false
+    } else {
+        try {
+            $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = @(4624,4625,4720,4726,4732,4738); StartTime = (Get-Date).AddDays(-30) } -MaxEvents 3000 -ErrorAction Stop)
+            $signIns = ConvertTo-FCSSignInSummary -Events $events
+            $signIns.readable = $true
+        } catch {
+            if (Test-FCSNeedsAdminMessage $_.Exception.Message) { $signIns.readable = $false }
+        }
+    }
+    $null = Get-FCSAccountFindings -Accounts $accounts -Profiles $profiles -SignIns $signIns -MainUser $MainUser -AsOf (Get-Date)
+    $console = ($accounts.Count.ToString() + ' local accounts')
+    $signInNote = ''
+    if (-not $IsAdmin) {
+        $console = $console + '; sign-in history needs admin'
+        $signInNote = 'Sign-in history in the Security log needs an administrator window. The account list was still read.'
+    }
+    return [ordered]@{
+        Accounts = $accounts
+        Profiles = $profiles
+        SignIns = $signIns
+        SignInNote = $signInNote
+        ConsoleResult = $console
+    }
+}
+
+function Test-FCSEventNoise {
+    param([string]$Account)
+    return (Test-FCSNoiseAccount $Account)
+}
+
+function ConvertTo-FCSSignInSummary {
+    param($Events)
+    $success = @{}
+    $failed = @{}
+    $changes = New-Object System.Collections.Generic.List[object]
+    foreach ($event in $Events) {
+        if ($null -eq $event) { continue }
+        $id = 0
+        if ($event.Id) { $id = [int]$event.Id } elseif ($event.eventId) { $id = [int]$event.eventId }
+        $when = $null
+        if ($event.TimeCreated) { $when = $event.TimeCreated } elseif ($event.time) { $when = $event.time }
+        $iso = ConvertTo-FCSIso $when
+        $day = ''
+        if ($when -is [datetime]) { $day = $when.ToString('yyyy-MM-dd') }
+        elseif ($iso -and $iso.Length -ge 10) { $day = $iso.Substring(0, 10) }
+        $account = ''
+        $logonType = 0
+        $ip = ''
+        $station = ''
+        if ($event -is [System.Collections.IDictionary]) {
+            $account = [string](Get-FCSProp $event 'account' '')
+            $rawType = Get-FCSProp $event 'logonType'
+            if ($null -ne $rawType -and "$rawType" -ne '') { $logonType = [int]$rawType }
+            $ip = [string](Get-FCSProp $event 'ip' '')
+            $station = [string](Get-FCSProp $event 'workstation' '')
+        } elseif ($event.Properties) {
+            if ($id -eq 4624) {
+                $account = [string]$event.Properties[5].Value
+                $logonType = [int]$event.Properties[8].Value
+                $station = [string]$event.Properties[11].Value
+                $ip = [string]$event.Properties[18].Value
+            } elseif ($id -eq 4625) {
+                $account = [string]$event.Properties[5].Value
+                $logonType = [int]$event.Properties[10].Value
+                $station = [string]$event.Properties[13].Value
+                $ip = [string]$event.Properties[19].Value
+            }
+        }
+        if ($id -in 4720,4726,4732,4738) {
+            if (-not $account -and $event.Message) {
+                $names = [regex]::Matches([string]$event.Message, '(?m)Account Name:\s*(\S+)')
+                if ($names.Count -gt 0) { $account = $names[$names.Count - 1].Groups[1].Value }
+            }
+            if (Test-FCSNoiseAccount $account) { continue }
+            $detail = 'account changed'
+            if ($id -eq 4720) { $detail = 'account created' }
+            elseif ($id -eq 4726) { $detail = 'account deleted' }
+            elseif ($id -eq 4732) { $detail = 'added to Administrators' }
+            $changes.Add([ordered]@{ eventId = $id; time = $iso; account = (Get-FCSShortName $account); detail = $detail })
+            continue
+        }
+        if (Test-FCSNoiseAccount $account) { continue }
+        $account = Get-FCSShortName $account
+        if ($id -eq 4624) {
+            if (-not $success.ContainsKey($account)) {
+                $success[$account] = [ordered]@{ account = $account; count = 0; first = $iso; last = $iso; logonTypes = (New-Object System.Collections.Generic.List[int]); sources = (New-Object System.Collections.Generic.List[object]) }
+            }
+            $row = $success[$account]
+            $row.count = [int]$row.count + 1
+            if ($iso -and ((-not $row.first) -or $iso -lt [string]$row.first)) { $row.first = $iso }
+            if ($iso -and ((-not $row.last) -or $iso -gt [string]$row.last)) { $row.last = $iso }
+            if (-not $row.logonTypes.Contains($logonType)) { $row.logonTypes.Add($logonType) }
+            if ($logonType -eq 3 -or $logonType -eq 10) {
+                $row.sources.Add([ordered]@{ logonType = $logonType; ip = $ip; workstation = $station; count = 1 })
+            }
+        } elseif ($id -eq 4625) {
+            $key = $account + '|' + $day + '|' + $ip + '|' + $station
+            if (-not $failed.ContainsKey($key)) {
+                $failed[$key] = [ordered]@{ account = $account; day = $day; ip = $ip; workstation = $station; count = 0 }
+            }
+            $failed[$key].count = [int]$failed[$key].count + 1
+        }
+    }
+    $failedRows = @{}
+    foreach ($item in $failed.Values) {
+        $acct = [string]$item.account
+        if (-not $failedRows.ContainsKey($acct)) {
+            $failedRows[$acct] = [ordered]@{ account = $acct; count = 0; sources = (New-Object System.Collections.Generic.List[object]) }
+        }
+        $failedRows[$acct].count = [int]$failedRows[$acct].count + [int]$item.count
+        $failedRows[$acct].sources.Add([ordered]@{ ip = [string]$item.ip; workstation = [string]$item.workstation; count = [int]$item.count; day = [string]$item.day })
+    }
+    $okList = New-Object System.Collections.Generic.List[object]
+    foreach ($row in $success.Values) { $okList.Add($row) }
+    $badList = New-Object System.Collections.Generic.List[object]
+    foreach ($row in $failedRows.Values) { $badList.Add($row) }
+    return [ordered]@{ readable = $true; windowDays = 30; successful = $okList; failed = $badList; changes = $changes }
+}
+
 
 # --- JSON and text ----------------------------------------------------------
 
@@ -1211,9 +1900,14 @@ function Get-FCSPublication {
     $redacted = [bool](Get-FCSProp $Assessment 'redacted' $false)
     $intake = Get-FCSProp $Assessment 'intake'
     $header = [ordered]@{}
+    $headerElevated = $false
+    if ($intake -is [System.Collections.IDictionary] -and $intake.Contains('Elevated')) {
+        $headerElevated = [bool]$intake['Elevated']
+    }
     if ($redacted) {
         $header.deviceLabel = [string](Get-FCSProp $intake 'DeviceLabel' '')
         $header.generated = [string](Get-FCSProp $intake 'GeneratedText' '')
+        $header.elevated = $headerElevated
     } else {
         $header.clientName = [string](Get-FCSProp $intake 'ClientName' '')
         $header.contactPerson = [string](Get-FCSProp $intake 'ContactPerson' '')
@@ -1225,6 +1919,7 @@ function Get-FCSPublication {
         $header.concern = [string](Get-FCSProp $intake 'Concern' '')
         $header.technician = [string](Get-FCSProp $intake 'Technician' '')
         $header.generated = [string](Get-FCSProp $intake 'GeneratedText' '')
+        $header.elevated = $headerElevated
     }
     $pub = [ordered]@{
         schema = 'folsom-cyber-shield.assessment.v1'
@@ -1254,6 +1949,10 @@ function Get-FCSPublication {
         secureBoot = Get-FCSProp $Assessment 'secureBoot'
         tpm = Get-FCSProp $Assessment 'tpm'
         startup = Get-FCSProp $Assessment 'startup'
+        passwordManagers = Get-FCSProp $Assessment 'passwordManagers'
+        backup = Get-FCSProp $Assessment 'backup'
+        softwareSupportAsOf = $script:FCSSoftwareSupportAsOf
+        accounts = Get-FCSProp $Assessment 'accounts'
     }
     return $pub
 }
@@ -1290,6 +1989,7 @@ function Format-FCSTextReport {
     if ($redacted) {
         $lines.Add('Client and contact details were left out. The device label and the date were kept.')
         $lines.Add('Other names are placeholders such as USER1, PC1, CLIENT1, and CONTACT1.')
+        $lines.Add('Local account names are kept. Sign-in source addresses and other computer names are placeholders.')
     }
     $lines.Add('Collected: Windows version and support date, pending updates, installed programs, antivirus, firewall, BitLocker, local administrators, screen lock, remote-access tools, SMBv1, Remote Desktop, Secure Boot, TPM, and startup programs.')
     $lines.Add('Support table date: ' + $script:FCSSupportTableAsOf + '. Network queries: ' + $(if ((Get-FCSProp $Assessment 'noNetwork') -eq $false) { 'on' } else { 'off (default)' }) + '.')
@@ -1413,16 +2113,18 @@ function Format-FCSTextReport {
     if (-not $admins) { $lines.Add('This check did not return data. See the check log.') }
     else {
         foreach ($m in (ConvertTo-FCSList (Get-FCSProp $admins 'Members' @()))) {
-            $lines.Add('  ' + [string](Get-FCSProp $m 'Name' '') + ' (' + [string](Get-FCSProp $m 'Class' '') + ')')
+            $enabledText = [string](Get-FCSProp $m 'Enabled' '')
+            $ridText = [string](Get-FCSProp $m 'Rid' '')
+            $lines.Add('  ' + [string](Get-FCSProp $m 'Name' '') + ' (' + [string](Get-FCSProp $m 'Class' '') + ') enabled=' + $enabledText + ' rid=' + $ridText)
         }
     }
     & $section 'Screen lock'
     $screen = Get-FCSProp $Assessment 'screenLock'
     if (-not $screen) { $lines.Add('This check did not return data. See the check log.') }
     else {
-        $lines.Add('Screensaver active: ' + [string](Get-FCSProp $screen 'ScreenSaveActive' ''))
-        $lines.Add('Screensaver timeout seconds: ' + [string](Get-FCSProp $screen 'TimeoutSeconds' ''))
-        $lines.Add('Screensaver requires password: ' + [string](Get-FCSProp $screen 'SaverSecure' ''))
+        $lines.Add('Screensaver active: ' + (Format-FCSSetOrNot (Get-FCSProp $screen 'ScreenSaveActive' $null)))
+        $lines.Add('Screensaver timeout seconds: ' + (Format-FCSSetOrNot (Get-FCSProp $screen 'TimeoutSeconds' $null)))
+        $lines.Add('Screensaver requires password: ' + (Format-FCSSetOrNot (Get-FCSProp $screen 'SaverSecure' $null)))
         $lines.Add('InactivityTimeoutSecs: ' + [string](Get-FCSProp $screen 'InactivityTimeoutSeconds' ''))
         $lines.Add('Display off AC minutes: ' + [string](Get-FCSProp $screen 'AcDisplayOffMinutes' ''))
         $lines.Add('Display off DC minutes: ' + [string](Get-FCSProp $screen 'DcDisplayOffMinutes' ''))
@@ -1488,8 +2190,48 @@ function Format-FCSTextReport {
             $lines.Add('  ' + [string](Get-FCSProp $r 'Name' '') + ' | ' + [string](Get-FCSProp $r 'Command' ''))
         }
     }
+    & $section 'Password managers'
+    $managers = Get-FCSProp $Assessment 'passwordManagers'
+    $managerHits = ConvertTo-FCSList (Get-FCSProp $managers 'Found')
+    if ($managerHits.Count -eq 0) { $lines.Add('No password manager was found.') }
+    foreach ($hit in $managerHits) {
+        $lines.Add([string](Get-FCSProp $hit 'Name' '') + ' ' + [string](Get-FCSProp $hit 'Version' ''))
+    }
+    & $section 'Backup'
+    $backup = Get-FCSProp $Assessment 'backup'
+    if (-not $backup) { $lines.Add('This check did not return data. See the check log.') }
+    else {
+        $lines.Add('File History: ' + [string](Get-FCSProp $backup 'FileHistory' ''))
+        $lines.Add('OneDrive folder backup: ' + [string](Get-FCSProp $backup 'OneDriveKfm' ''))
+        $lines.Add('Windows Backup: ' + [string](Get-FCSProp $backup 'WindowsBackup' ''))
+        foreach ($tool in (ConvertTo-FCSList (Get-FCSProp $backup 'ThirdParty'))) {
+            $lines.Add('  ' + [string](Get-FCSProp $tool 'Name' '') + ' ' + [string](Get-FCSProp $tool 'Version' ''))
+        }
+        $restore = Get-FCSProp $backup 'SystemRestore'
+        $lines.Add('System Restore: ' + [string](Get-FCSProp $restore 'CheckStatus' '') + ' count=' + [string](Get-FCSProp $restore 'Count' ''))
+    }
+    & $section 'Accounts and sign-ins'
+    $lines.Add('Each account has a verdict of Looks normal or Worth a look.')
+    $accountBlock = Get-FCSProp $Assessment 'accounts'
+    $signNote = [string](Get-FCSProp $accountBlock 'SignInNote' '')
+    if ($signNote) { $lines.Add($signNote) }
+    foreach ($account in (ConvertTo-FCSList (Get-FCSProp $accountBlock 'Accounts'))) {
+        $reasonText = ''
+        foreach ($reason in (ConvertTo-FCSList (Get-FCSProp $account 'reasons'))) {
+            if ($reasonText) { $reasonText = $reasonText + '; ' }
+            $reasonText = $reasonText + [string]$reason
+        }
+        $lines.Add([string](Get-FCSProp $account 'name' '') + ' | enabled=' + [string](Get-FCSProp $account 'enabled' '') + ' | admin=' + [string](Get-FCSProp $account 'admin' '') + ' | rid=' + [string](Get-FCSProp $account 'rid' '') + ' | ' + [string](Get-FCSProp $account 'verdict' ''))
+        if ($reasonText) { $lines.Add('  Reasons: ' + $reasonText) }
+    }
+    foreach ($profile in (ConvertTo-FCSList (Get-FCSProp $accountBlock 'Profiles'))) {
+        if ((Get-FCSProp $profile 'temporary') -eq $true -or (Get-FCSProp $profile 'orphan') -eq $true) {
+            $lines.Add('Profile ' + [string](Get-FCSProp $profile 'path' '') + ' temporary=' + [string](Get-FCSProp $profile 'temporary' '') + ' orphan=' + [string](Get-FCSProp $profile 'orphan' ''))
+        }
+    }
     $lines.Add('')
     $lines.Add('Folsom Cyber Shield. This report stayed on this PC.')
+    $lines.Add('The software support table was copied on ' + $script:FCSSoftwareSupportAsOf + '.')
     $lines.Add('The support table was copied on ' + $script:FCSSupportTableAsOf + ' and needs a periodic update.')
     return (([string]::Join("`n", $lines.ToArray())) + "`n")
 }
@@ -1507,7 +2249,7 @@ function Export-FCSReportContent {
     $source = $Assessment
     if ($Redact) {
         $seed = Get-FCSRedactionSeed -Assessment $Assessment
-        $map = New-FCSRedactionMap -UserNames $seed.UserNames -ComputerName $seed.ComputerName -Domain $seed.Domain -SerialNumbers $seed.SerialNumbers -MacAddresses $seed.MacAddresses -IpAddresses $seed.IpAddresses -ClientNames $seed.ClientNames -ContactValues $seed.ContactValues -Technician $seed.Technician
+        $map = New-FCSRedactionMap -UserNames $seed.UserNames -ComputerName $seed.ComputerName -Domain $seed.Domain -SerialNumbers $seed.SerialNumbers -MacAddresses $seed.MacAddresses -IpAddresses $seed.IpAddresses -ClientNames $seed.ClientNames -ContactValues $seed.ContactValues -Technician $seed.Technician -PreserveNames $seed.PreserveNames -WorkstationNames $seed.WorkstationNames
         $label = [string](Get-FCSProp (Get-FCSProp $Assessment 'intake') 'DeviceLabel' '')
         $source = Update-FCSRedactedValue -Value $Assessment -Map $map -DeviceLabel $label
         $source['redacted'] = $true
@@ -1526,7 +2268,7 @@ function Export-FCSReportContent {
 function Test-FCSNeedsAdminMessage {
     param([string]$Message)
     if (-not $Message) { return $false }
-    return [bool]($Message -match 'Access is denied|0x80070005|0x80041003|requires elevation|elevated process|UnauthorizedAccess|privilege not held|Run as administrator')
+        return [bool]($Message -match 'Access is denied|Access was denied|0x80070005|0x80041003|requires elevation|elevated process|UnauthorizedAccess|privilege not held|proper privileges|Run as administrator')
 }
 
 function Invoke-FCSCheckList {
@@ -2111,7 +2853,22 @@ function Get-FCSSecureBoot {
 }
 
 function Get-FCSTpm {
-    $tpm = Get-Tpm -ErrorAction Stop
+    try {
+        $tpm = Get-Tpm -ErrorAction Stop
+    } catch {
+        $message = $_.Exception.Message
+        if (Test-FCSNeedsAdminMessage $message) {
+            return [ordered]@{
+                CheckStatus = 'needs admin'
+                CheckMessage = $message
+                Present = $null
+                Ready = $null
+                Enabled = $null
+                ConsoleResult = 'needs admin'
+            }
+        }
+        throw
+    }
     $console = 'TPM is missing or not ready.'
     if ($tpm.TpmPresent -and $tpm.TpmReady) { $console = 'TPM is present and ready.' }
     return [ordered]@{
@@ -2148,6 +2905,7 @@ function Get-FCSStartupPrograms {
     foreach ($folder in @([Environment]::GetFolderPath('Startup'), [Environment]::GetFolderPath('CommonStartup'))) {
         if (-not $folder -or -not (Test-Path -LiteralPath $folder)) { continue }
         foreach ($file in @(Get-ChildItem -LiteralPath $folder -Force -ErrorAction SilentlyContinue)) {
+            if ($file.Name -eq 'desktop.ini') { continue }
             $target = ''
             if ($shell -and $file.Extension -eq '.lnk') {
                 try {
@@ -2187,9 +2945,54 @@ function Get-FCSStartupPrograms {
     }
 }
 
+function Complete-FCSRun {
+    param([int]$Code)
+    if ($script:FCSPauseOnExit) {
+        Write-Host ''
+        Write-Host 'Press Enter to close.'
+        [void](Read-Host)
+    }
+    return $Code
+}
+
 function Invoke-FCSAssessment {
     # Do not write -Name:[bool]$var. Windows PowerShell 5.1 treats that as a string.
     Write-FCSBanner -NoNetwork $NoNetwork -Redact ([bool]$Redact)
+    if (-not [string]::IsNullOrWhiteSpace($Authorized)) {
+        $earlyAuth = Convert-FCSYesNo $Authorized
+        if ($earlyAuth -eq $false) {
+            Write-Host ''
+            Write-Host $script:FCSAuthRefusal
+            return 2
+        }
+    }
+    if (-not (Test-FCSIsWindows)) {
+        Write-Host 'This script is for Windows. On a Mac, run fcs-assessment.sh from the checks/mac folder.'
+        return 2
+    }
+    $admin = Test-FCSIsAdmin
+    $script:FCSIsAdmin = [bool]$admin
+    $script:FCSPauseOnExit = $false
+    $decision = Get-FCSElevationDecision -IsElevated ([bool]$admin) -NonInteractive ([bool]$NonInteractive) -NoElevate ([bool]$NoElevate)
+    if ($decision -eq 'prompt') {
+        Write-Host ''
+        Write-Host 'BitLocker, Secure Boot, TPM, and sign-in history need an administrator window.'
+        Write-Host 'Restarting does not change any setting. It opens this same read-only script elevated.'
+        $answer = Read-Host 'Restart as administrator? (Y/N)'
+        if ($answer -match '^(?i)\s*y(es)?\s*$') {
+            try {
+                $argLine = Get-FCSRelaunchArguments -ScriptPath $PSCommandPath -Bound $script:FCSBoundParameters
+                Start-FCSElevatedRelaunch -ArgumentList $argLine
+                Write-Host 'A new administrator window was requested. This window will close.'
+                return 0
+            } catch {
+                Write-Host 'The administrator window was not opened. User Account Control was cancelled or denied. Continuing without administrator rights.'
+            }
+        } else {
+            Write-Host 'Continuing without administrator rights. These checks will be marked needs admin: BitLocker, Secure Boot, TPM, and sign-in history.'
+        }
+    }
+    if ($admin -and -not $NonInteractive) { $script:FCSPauseOnExit = $true }
     Write-Host ''
     Write-Host 'Answer a few questions before any checks. Ctrl+C stops here.'
     Write-Host ''
@@ -2197,36 +3000,35 @@ function Invoke-FCSAssessment {
     if (-not $resolved.Ok) {
         Write-Host ''
         Write-Host $resolved.Message
-        return 2
-    }
-    if (-not (Test-FCSIsWindows)) {
-        Write-Host 'This script is for Windows. On a Mac, run fcs-assessment.sh from the checks/mac folder.'
-        return 2
+        return (Complete-FCSRun 2)
     }
 
     $intake = $resolved.Intake
+    $intake['Elevated'] = [bool]$admin
     Write-Host ''
     Write-Host ('Signed authorization is on file. Starting read-only checks for device ' + $intake.DeviceLabel + '.')
-    $admin = Test-FCSIsAdmin
     if ($admin) { Write-Host 'This window is elevated.' }
-    else { Write-Host 'This window is not elevated. BitLocker will be reported as needs admin. The script will not ask for a password.' }
+    else { Write-Host 'This window is not elevated. BitLocker, Secure Boot, TPM, and sign-in history will be reported as needs admin.' }
 
     $noNet = [bool]$NoNetwork
     $checks = @(
         @{ Name = 'Operating system'; About = 'Windows edition, version, build, and the end-of-support date from the built-in table.'; Script = { Get-FCSOsInfo } }
         @{ Name = 'Pending Windows updates'; About = 'A read-only Windows Update search. Nothing is downloaded or installed.'; Script = { Get-FCSPendingUpdates -NoNetwork ([bool]$script:NoNetwork) } }
         @{ Name = 'Installed software'; About = 'Names and versions from the uninstall registry (64-bit, 32-bit, and this user).'; Script = { Get-FCSInstalledSoftware } }
+        @{ Name = 'Password managers'; About = 'Looks for Proton Pass, Bitwarden, 1Password, and similar programs.'; Script = { Get-FCSPasswordManagers } }
+        @{ Name = 'Backup'; About = 'File History, OneDrive folder backup, System Restore if readable, and common backup programs.'; Script = { Get-FCSBackupStatus -Products (Get-FCSProp (Get-FCSInstalledSoftware) 'Products') -IsAdmin ([bool]$script:FCSIsAdmin) } }
         @{ Name = 'winget'; About = 'Optional package list. Skipped unless network queries are turned on.'; Script = { Get-FCSWingetList -NoNetwork ([bool]$script:NoNetwork) } }
         @{ Name = 'Antivirus'; About = 'Microsoft Defender and the Security Center list of antivirus products.'; Script = { Get-FCSAntivirus } }
         @{ Name = 'Firewall'; About = 'Whether the Domain, Private, and Public firewall profiles are on.'; Script = { Get-FCSFirewall } }
         @{ Name = 'BitLocker'; About = 'Whether each drive is encrypted. Windows only answers this in an administrator window.'; RequiresAdmin = $true; AdminMessage = 'BitLocker status is only available in an elevated PowerShell window.'; Script = { Get-FCSBitLocker } }
         @{ Name = 'Local administrators'; About = 'Who is in the local Administrators group.'; Script = { Get-FCSLocalAdministrators } }
+        @{ Name = 'Accounts and sign-ins'; About = 'Local accounts, profiles, and (in an administrator window) recent sign-ins.'; Script = { Get-FCSAccountsAndSignIns -IsAdmin ([bool]$script:FCSIsAdmin) -MainUser ([string]$env:USERNAME) } }
         @{ Name = 'Screen lock'; About = 'Screensaver, inactivity lock, and when the display turns off.'; Script = { Get-FCSScreenLock } }
         @{ Name = 'Remote-access tools'; About = 'Looks for TeamViewer, AnyDesk, ScreenConnect, and similar tools.'; Script = { Get-FCSRemoteAccess } }
         @{ Name = 'SMBv1'; About = 'Whether the old SMB version 1 file-sharing protocol is enabled.'; Script = { Get-FCSSmb1 } }
         @{ Name = 'Remote Desktop'; About = 'Whether Remote Desktop is on, and whether Network Level Authentication is required.'; Script = { Get-FCSRemoteDesktop } }
-        @{ Name = 'Secure Boot'; About = 'Whether the PC boots with Secure Boot.'; Script = { Get-FCSSecureBoot } }
-        @{ Name = 'TPM'; About = 'Whether a Trusted Platform Module is present and ready.'; Script = { Get-FCSTpm } }
+        @{ Name = 'Secure Boot'; About = 'Whether the PC boots with Secure Boot.'; RequiresAdmin = $true; AdminMessage = 'Secure Boot status needs an administrator window.'; Script = { Get-FCSSecureBoot } }
+        @{ Name = 'TPM'; About = 'Whether a Trusted Platform Module is present and ready.'; RequiresAdmin = $true; AdminMessage = 'TPM status needs an administrator window.'; Script = { Get-FCSTpm } }
         @{ Name = 'Startup programs'; About = 'Run keys, Startup folder items, and scheduled tasks that run at sign-in. Listed only.'; Script = { Get-FCSStartupPrograms } }
     )
     $ran = Invoke-FCSCheckList -Checks $checks -IsAdmin $admin
@@ -2278,20 +3080,23 @@ function Invoke-FCSAssessment {
         secureBoot = $byName['Secure Boot']
         tpm = $byName['TPM']
         startup = $byName['Startup programs']
+        passwordManagers = $byName['Password managers']
+        backup = $byName['Backup']
+        accounts = $byName['Accounts and sign-ins']
     }
     $assessment.findings = @(Get-FCSFindings $assessment)
 
     $clientFolder = Get-FCSSafeClientFolder $intake.ClientName
     if (-not $clientFolder) {
         Write-Host 'The client name could not be turned into a safe folder name. No report was written.'
-        return 2
+        return (Complete-FCSRun 2)
     }
     $desktop = [Environment]::GetFolderPath('Desktop')
     if ([string]::IsNullOrWhiteSpace($desktop)) { $desktop = Join-Path $env:USERPROFILE 'Desktop' }
     $folder = Get-FCSOutputFolder -ScriptRoot $PSScriptRoot -ClientFolder $clientFolder -Day $intake.Day -Redact ([bool]$Redact) -Desktop $desktop
     if (-not $folder.Path) {
         Write-Host $folder.Note
-        return 2
+        return (Complete-FCSRun 2)
     }
     if ($folder.FellBack) { Write-Host $folder.Note }
     $assessment.saveNote = [string]$folder.Note
@@ -2321,10 +3126,12 @@ function Invoke-FCSAssessment {
         }
         if ($line) { Write-Host $line }
     }
-    return 0
+    return (Complete-FCSRun 0)
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
+    $script:FCSBoundParameters = $PSBoundParameters
+    $script:FCSPauseOnExit = $false
     $exitCode = Invoke-FCSAssessment
     if ($null -eq $exitCode) { $exitCode = 0 }
     exit $exitCode

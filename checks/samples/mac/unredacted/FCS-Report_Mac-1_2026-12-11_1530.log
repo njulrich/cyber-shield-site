@@ -25,6 +25,9 @@ A failing check is recorded here and the run continues.
 [ok] Screen lock
 [ok] Administrator accounts
 [ok] Installed applications
+[ok] Password managers
+[ok] Time Machine
+[ok] Accounts and sign-ins
 [ok] Remote-access tools
 [ok] Login items and startup agents
 [ok] Sharing services

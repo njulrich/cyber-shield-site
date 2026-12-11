@@ -16,11 +16,15 @@ Windows (`checks/windows/Invoke-FCSAssessment.ps1`), on Windows PowerShell 5.1 o
 - Pending Windows updates, as a list only. By default this is a local list and may be empty. Nothing is downloaded or installed, and the Windows Update service is not started.
 - Installed programs and versions from the uninstall registry, plus an optional `winget list`.
 - A flag when Java, Adobe Reader or Acrobat, Chrome, Edge, Firefox, Microsoft 365 or Office, Zoom, or 7-Zip is installed.
+- Password managers (Proton Pass, Bitwarden, 1Password, LastPass, Dashlane, Keeper, KeePass, KeePassXC, NordPass, RoboForm, Enpass). A finding if none is found.
+- Backup: File History, OneDrive folder backup, Windows Backup, common backup programs, and System Restore when an administrator window can read it. A finding if no backup is evident.
+- End-of-life software from a table copied on 2026-12-11: .NET (not .NET Framework 4.8) through .NET 9, Visual C++ 2005 through 2013 redistributables, and Python versions that are past end of life. Visual C++ 2015-2022 is not flagged.
 - Antivirus (Defender and Security Center), real-time protection, and signature age.
 - Firewall profiles, BitLocker per drive, local administrators, and screen lock.
 - Remote-access tools (AnyDesk, TeamViewer, ScreenConnect or ConnectWise, Splashtop, RustDesk, LogMeIn, VNC, Chrome Remote Desktop).
 - SMBv1, Remote Desktop and Network Level Authentication, Secure Boot, TPM.
-- Startup programs: Run keys, the Startup folders, and scheduled tasks that run at sign-in. Listed only.
+- Startup programs: Run keys, the Startup folders, and scheduled tasks that run at sign-in. Listed only. `desktop.ini` in a Startup folder is skipped.
+- Accounts and sign-ins. Every local account is listed with a verdict of `Looks normal` or `Worth a look`, and a `reasons` list in plain words (for example `Admin account other than the main user`, `Enabled but unused for 143 days`, `Created 3 days ago`, `12 failed sign-ins on 2026-12-09`, `Remote Desktop sign-in from another computer`). The same rules fill the per-account reasons and the Findings list. The wording stays neutral. Sign-in history (the last 30 days of the Security log) needs an administrator window. Without it, the account list is still written and that part is marked needs admin.
 
 Mac (`checks/mac/fcs-assessment.sh`), on the Mac's own bash or zsh. Nothing is installed.
 
@@ -28,10 +32,12 @@ Mac (`checks/mac/fcs-assessment.sh`), on the Mac's own bash or zsh. Nothing is i
 - Pending Apple updates with `softwareupdate -l` (list only, and only if you allow network).
 - FileVault, the firewall and stealth mode, Gatekeeper, and System Integrity Protection.
 - Screen lock, administrator accounts, and installed apps with the same product flags as Windows.
+- Password managers in `/Applications`, and Time Machine (`tmutil` status, destination, and latest backup only).
+- Accounts and sign-ins for accounts with UID 500 or higher, plus the guest setting. Each account has the same `verdict` and `reasons` fields as Windows.
 - Remote-access tools, login items, LaunchAgents, and LaunchDaemons. Listed only. They are not loaded or unloaded.
 - Sharing: Screen Sharing, File Sharing, Remote Login (SSH), Remote Management, Internet Sharing, Bluetooth Sharing, and AirDrop when that setting can be read.
 
-BitLocker, and sometimes a fuller Defender read, need an administrator PowerShell window. The script does not ask for a password. If it cannot read something, it records `needs admin` or the error and continues. A failed check is never fatal.
+BitLocker, Secure Boot, TPM, and sign-in history need an administrator PowerShell window. Before the questions, an interactive window that is not already elevated asks `Restart as administrator? (Y/N)`. Yes opens the same script with `powershell.exe -Verb RunAs`. That relaunch does not change settings. If User Account Control is cancelled, the script says so and continues. No, `-NoElevate`, and `-NonInteractive` skip the prompt. The report header and the log record whether the window was elevated. Checks that cannot be read are `needs admin` and do not become a finding that the feature is off or missing. A failed check is never fatal.
 
 ## What it does not do
 
@@ -67,11 +73,21 @@ The client folder name is a safe spelling of the client name: spaces become hyph
 
 If the folder next to the script cannot be written, the same `Reports/...` path is created on the current user's Desktop instead. The script says so on screen and in the report.
 
-`-Redact` / `--redact` removes the client name, contact, phone or email, who uses the device, location, authorization answer, concern, and technician. It also replaces computer names, account names, serial numbers, MAC and IP addresses, profile paths, and email addresses with placeholders (`USER1`, `PC1`, `CLIENT1`, and so on). The device label and the date stay. The redacted files are not stored under the client folder. They go in a neutral folder so the path does not contain the client name:
+`-Redact` / `--redact` removes the client name, contact, phone or email, who uses the device, location, authorization answer, concern, and technician from the header. It also replaces the computer name, serial numbers, MAC addresses, and IP addresses with placeholders (`PC1`, `SERIAL1`, `MAC1`, `IP1`, and so on). Local account names stay, so the technician can match the account table. Sign-in source addresses are still replaced, and another computer's name in a sign-in becomes `WORKSTATION1`. The device label and the date stay. The redacted files are not stored under the client folder. They go in a neutral folder so the path does not contain the client name:
 
 `Reports/redacted/<yyyy-MM-dd>/FCS-Report_<DeviceLabel>_<yyyy-MM-dd>_<HHmm>.txt`
 
 `WORKGROUP` is left as-is. It is not a private domain name. Use a label like `PC-1`, not the person's name, if you want that name removed.
+
+## Account fields in the JSON
+
+Windows and Mac use the same account object so a later visit can be compared with this one. Each item in `accounts.Accounts` has:
+
+`name`, `enabled`, `admin`, `sid`, `rid`, `uid`, `created`, `lastLogon`, `passwordLastSet`, `passwordNeverExpires`, `passwordExpires`, `passwordRequired`, `accountKind` (`local` or `microsoft`), `builtInAdministrator`, `guest`, `verdict` (`Looks normal` or `Worth a look`), `reasons` (a list of plain strings; empty when the verdict is `Looks normal`).
+
+`accounts.Profiles` has `path`, `sid`, `lastUseTime`, `special`, `loaded`, `accountName`, `orphan`, `temporary`.
+
+`accounts.SignIns` has `readable`, `windowDays` (30), `successful`, `failed`, and `changes`. A successful row has `account`, `count`, `first`, `last`, `logonTypes`, and `sources` (`logonType`, `ip`, `workstation`, `count`). A failed row has `account`, `count`, and `sources` (`ip`, `workstation`, `count`, `day`). A change row has `eventId`, `time`, `account`, and `detail`. On a Mac, fields that do not apply are null, and `uid` is the account id. `created` is filled only when the script actually saw the account get created. It is not the profile folder's date.
 
 ## How to run it tomorrow
 
@@ -94,7 +110,7 @@ certutil -hashfile Invoke-FCSAssessment.ps1 SHA256
 The SHA256 value must be:
 
 ```text
-eaad1e53a7257b04fa37275b022d6393334f60c9728934fe3c71baf2f94d8818
+c724a6646ac5105d8ced772dd4f1ab966f6b01fde83352f0c7725bf9eccad346
 ```
 
 That is the `windows/Invoke-FCSAssessment.ps1` line in `checks/SHA256SUMS`. If it does not match, do not run the file.
@@ -130,7 +146,7 @@ shasum -a 256 fcs-assessment.sh
 The SHA256 value must be:
 
 ```text
-f25abc5b0026afc99f40e0c7a194ab0a4abf0083365eafe12fd7429fbd636e38
+afa71032e502db8d3cb5311503b9728aa5fcfb291416322ec3990de43f83a543
 ```
 
 That is the `mac/fcs-assessment.sh` line in `checks/SHA256SUMS`.

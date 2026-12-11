@@ -14,6 +14,7 @@ Signed authorization on file: Yes
 Client main concern: Browser popups and a slow computer
 Technician: Nick Ulrich
 Date: 2026-12-11 15:30
+Elevated: No
 
 This script is read-only. It does not change settings, install software, start or stop services, or send this report anywhere.
 Run this only with the client's signed authorization.
@@ -38,6 +39,24 @@ Findings
 - Defender signatures are 12 days old.
 - BitLocker off on C:.
 - Screensaver is not set to require a password.
+- No backup was evident from File History, OneDrive folder backup, or a backup program. System Restore needs admin to read.
+- Microsoft Visual C++ 2010 x64 Redistributable is worth a look: Visual C++ 2010 redistributable is out of support. Software support table copied 2026-12-11.
+- Microsoft Windows Desktop Runtime - 6.0.36 is worth a look: .NET 6 is out of support (ended by 2024-11-12). Software support table copied 2026-12-11.
+- Jordan: Signed-in user is a local administrator. A standard daily account is safer.
+- Jordan: Password never expires.
+- Jordan: Remote Desktop sign-in from another computer.
+- Administrator: Built-in Administrator account is enabled.
+- Administrator: Admin account other than the main user.
+- Administrator: Password never expires.
+- OldAdmin: Admin account other than the main user.
+- OldAdmin: Enabled but unused for 143 days.
+- OldAdmin: Password never expires.
+- OldAdmin: Added to Administrators.
+- NewUser: Created 3 days ago.
+- NewUser: 12 failed sign-ins on 2026-12-09.
+- Guest: Guest account is enabled.
+- Guest: Enabled but never used.
+- Profile C:\Users\TEMP.HALE-OFFICE is worth a look: temporary profile.
 
 ------------------------------------------------------------
 Check log
@@ -122,6 +141,10 @@ Applications:
   7-Zip 24.08  24.08  Igor Pavlov
   TeamViewer  15.58.4  TeamViewer
   JavaScript Extension Sample  1.0.0  Sample
+  Proton Pass  1.37.0  Proton
+  Microsoft Visual C++ 2010 x64 Redistributable  10.0.40219  Microsoft
+  Microsoft Visual C++ 2015-2022 Redistributable  14.40.33810  Microsoft
+  Microsoft Windows Desktop Runtime - 6.0.36  6.0.36  Microsoft
 winget: skipped winget was not run. Network queries are off by default.
 
 ------------------------------------------------------------
@@ -149,8 +172,8 @@ C: protection=Off status=FullyDecrypted
 ------------------------------------------------------------
 Local administrators
 ------------------------------------------------------------
-  HALE-OFFICE\Jordan (User)
-  HALE-OFFICE\Administrator (User)
+  HALE-OFFICE\Jordan (User) enabled=True rid=1001
+  HALE-OFFICE\Administrator (User) enabled=True rid=500
 
 ------------------------------------------------------------
 Screen lock
@@ -205,5 +228,38 @@ Startup folder (listed only, shortcuts are not saved):
 Scheduled tasks that run at sign-in (listed only, Microsoft\Windows tasks skipped):
   Sample Vendor Updater | C:\Program Files\Sample Vendor\updater.exe
 
+------------------------------------------------------------
+Password managers
+------------------------------------------------------------
+Proton Pass 1.37.0
+
+------------------------------------------------------------
+Backup
+------------------------------------------------------------
+File History: off
+OneDrive folder backup: off
+Windows Backup: not found
+System Restore: needs admin count=
+
+------------------------------------------------------------
+Accounts and sign-ins
+------------------------------------------------------------
+Each account has a verdict of Looks normal or Worth a look.
+Sign-in history in the Security log needs an administrator window. The account list was still read.
+Jordan | enabled=True | admin=True | rid=1001 | Worth a look
+  Reasons: Signed-in user is a local administrator. A standard daily account is safer; Password never expires; Remote Desktop sign-in from another computer
+Administrator | enabled=True | admin=True | rid=500 | Worth a look
+  Reasons: Built-in Administrator account is enabled; Admin account other than the main user; Password never expires
+OldAdmin | enabled=True | admin=True | rid=1002 | Worth a look
+  Reasons: Admin account other than the main user; Enabled but unused for 143 days; Password never expires; Added to Administrators
+NewUser | enabled=True | admin=False | rid=1003 | Worth a look
+  Reasons: Created 3 days ago; 12 failed sign-ins on 2026-12-09
+Quiet | enabled=True | admin=False | rid=1004 | Looks normal
+Guest | enabled=True | admin=False | rid=501 | Worth a look
+  Reasons: Guest account is enabled; Enabled but never used
+Profile C:\Users\TEMP.HALE-OFFICE temporary=True orphan=True
+
 Folsom Cyber Shield. This report stayed on this PC.
+The software support table was copied on 2026-12-11.
 The support table was copied on 2026-12-11 and needs a periodic update.
+

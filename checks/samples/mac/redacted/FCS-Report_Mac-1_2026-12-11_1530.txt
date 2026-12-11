@@ -9,9 +9,10 @@ Date: 2026-12-11 15:30
 This script is read-only. It does not change settings, install software, start or stop services, or send this report anywhere.
 Run this only with the client's signed authorization.
 Nothing in this report is sent off this Mac.
-Collected: macOS version, pending updates, FileVault, firewall, Gatekeeper, SIP, screen lock, administrators, installed apps, remote-access tools, login items, and sharing services.
+Collected: macOS version, pending updates, FileVault, firewall, Gatekeeper, SIP, screen lock, administrators, installed apps, password managers, Time Machine, accounts and sign-ins, remote-access tools, login items, and sharing services.
 Client and contact details were left out. The device label and the date were kept.
 Other names are placeholders such as USER1, PC1, CLIENT1, and CONTACT1.
+Local account names are kept. Sign-in source addresses and other computer names are placeholders.
 
 ------------------------------------------------------------
 Findings
@@ -23,6 +24,15 @@ Findings
 - Remote Login (SSH) looks on (port 22 is listening).
 - AirDrop is set to Everyone.
 - Screen lock does not look configured.
+- No Time Machine backup was evident.
+- jordan: Signed-in user is a local administrator. A standard daily account is safer.
+- jordan: Remote Desktop sign-in from another computer.
+- OldAdmin: Admin account other than the main user.
+- OldAdmin: Enabled but unused for 143 days.
+- NewUser: Created 3 days ago.
+- NewUser: 12 failed sign-ins on 2026-12-09.
+- Guest: Guest account is enabled.
+- Guest: Enabled but never used.
 
 ------------------------------------------------------------
 Check log
@@ -35,6 +45,9 @@ Check log
 [ok] Screen lock
 [ok] Administrator accounts
 [ok] Installed applications
+[ok] Password managers
+[ok] Time Machine
+[ok] Accounts and sign-ins
 [ok] Remote-access tools
 [ok] Login items and startup agents
 [ok] Sharing services
@@ -47,7 +60,7 @@ Model: MacBook Pro
 Chip: Apple M3
 Memory: 16 GB
 Computer name: PC1
-User name: USER1
+User name: jordan
 Serial number: SERIAL1
 ------------------------------------------------------------
 Pending Apple updates
@@ -76,16 +89,43 @@ askForPasswordDelay seconds: not set
 ------------------------------------------------------------
 Administrator accounts
 ------------------------------------------------------------
-GroupMembership: root USER1
+GroupMembership: root jordan
 ------------------------------------------------------------
 Installed applications
 ------------------------------------------------------------
   Google Chrome  131.0.6778.204
   Java 8 Update 421  8.0.4210.10
   Microsoft Excel  16.91
+  Proton Pass  1.37.0
   TeamViewer  15.58.4
   Zoom  6.2.3
 
+------------------------------------------------------------
+Password managers
+------------------------------------------------------------
+  Proton Pass
+
+------------------------------------------------------------
+Time Machine
+------------------------------------------------------------
+Destination:
+No destinations configured.
+Latest:
+No backup found.
+------------------------------------------------------------
+Accounts and sign-ins
+------------------------------------------------------------
+Each account has a verdict of Looks normal or Worth a look.
+jordan | enabled=1 | admin=1 | uid=501 | Worth a look
+  Reasons: Signed-in user is a local administrator. A standard daily account is safer; Remote Desktop sign-in from another computer
+OldAdmin | enabled=1 | admin=1 | uid=502 | Worth a look
+  Reasons: Admin account other than the main user; Enabled but unused for 143 days
+NewUser | enabled=1 | admin=0 | uid=503 | Worth a look
+  Reasons: Created 3 days ago; 12 failed sign-ins on 2026-12-09
+Quiet | enabled=1 | admin=0 | uid=504 | Looks normal
+Guest | enabled=1 | admin=0 | uid= | Worth a look
+  Reasons: Guest account is enabled; Enabled but never used
+Remote sign-in source: IP1 WORKSTATION1
 ------------------------------------------------------------
 Remote-access tools
 ------------------------------------------------------------
@@ -96,8 +136,8 @@ Login items and startup agents
 ------------------------------------------------------------
 LaunchAgents and LaunchDaemons (Apple's /System agents are not listed):
 
-/Users/USER1/Library/LaunchAgents:
-/Users/USER1/Library/LaunchAgents/com.teamviewer.teamviewer.plist
+/Users/jordan/Library/LaunchAgents:
+/Users/jordan/Library/LaunchAgents/com.teamviewer.teamviewer.plist
 
 Login items (sfltool dumpbtm, read only):
 TeamViewer (sample listing)

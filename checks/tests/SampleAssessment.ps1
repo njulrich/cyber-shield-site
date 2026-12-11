@@ -15,6 +15,10 @@ function Get-FCSSampleAssessment {
         [ordered]@{ Name = '7-Zip 24.08'; Version = '24.08'; Publisher = 'Igor Pavlov'; InstallDate = '2024-11-20'; SystemComponent = $false }
         [ordered]@{ Name = 'TeamViewer'; Version = '15.58.4'; Publisher = 'TeamViewer'; InstallDate = '2023-02-09'; SystemComponent = $false }
         [ordered]@{ Name = 'JavaScript Extension Sample'; Version = '1.0.0'; Publisher = 'Sample'; InstallDate = '2024-01-01'; SystemComponent = $false }
+        [ordered]@{ Name = 'Proton Pass'; Version = '1.37.0'; Publisher = 'Proton'; InstallDate = '2026-11-02'; SystemComponent = $false }
+        [ordered]@{ Name = 'Microsoft Visual C++ 2010 x64 Redistributable'; Version = '10.0.40219'; Publisher = 'Microsoft'; InstallDate = '2016-04-01'; SystemComponent = $false }
+        [ordered]@{ Name = 'Microsoft Visual C++ 2015-2022 Redistributable'; Version = '14.40.33810'; Publisher = 'Microsoft'; InstallDate = '2026-01-04'; SystemComponent = $false }
+        [ordered]@{ Name = 'Microsoft Windows Desktop Runtime - 6.0.36'; Version = '6.0.36'; Publisher = 'Microsoft'; InstallDate = '2024-10-01'; SystemComponent = $false }
     )
     $flags = Get-FCSSoftwareFlags -Products $products
     $hits = @([ordered]@{ Key = 'TeamViewer'; Name = 'TeamViewer' })
@@ -34,6 +38,7 @@ function Get-FCSSampleAssessment {
             AuthorizationOnFile = $true
             Concern = 'Browser popups and a slow computer'
             Technician = 'Nick Ulrich'
+            Elevated = $false
             Generated = '2026-12-11T15:30:00'
             GeneratedText = '2026-12-11 15:30'
             Day = '2026-12-11'
@@ -105,8 +110,8 @@ function Get-FCSSampleAssessment {
         }
         administrators = [ordered]@{
             Members = @(
-                [ordered]@{ Name = 'HALE-OFFICE\Jordan'; Class = 'User' }
-                [ordered]@{ Name = 'HALE-OFFICE\Administrator'; Class = 'User' }
+                [ordered]@{ Name = 'HALE-OFFICE\Jordan'; Class = 'User'; Enabled = $true; Rid = 1001 }
+                [ordered]@{ Name = 'HALE-OFFICE\Administrator'; Class = 'User'; Enabled = $true; Rid = 500 }
             )
         }
         screenLock = [ordered]@{
@@ -135,6 +140,55 @@ function Get-FCSSampleAssessment {
             )
             StartupFolder = @([ordered]@{ Name = 'TeamViewer.lnk'; Target = 'C:\Users\Jordan\AppData\Roaming\TeamViewer\TeamViewer.exe' })
             LogonTasks = @([ordered]@{ Name = 'Sample Vendor Updater'; Command = 'C:\Program Files\Sample Vendor\updater.exe' })
+        }
+        passwordManagers = [ordered]@{
+            Found = @([ordered]@{ Name = 'Proton Pass'; Version = '1.37.0'; Source = 'installed program' })
+        }
+        backup = [ordered]@{
+            FileHistory = 'off'
+            OneDriveKfm = 'off'
+            WindowsBackup = 'not found'
+            SystemRestore = [ordered]@{ CheckStatus = 'needs admin'; Count = $null; Latest = $null }
+            ThirdParty = @()
+        }
+        accounts = [ordered]@{
+            SignInNote = 'Sign-in history in the Security log needs an administrator window. The account list was still read.'
+            Accounts = @(
+                [ordered]@{ name = 'Jordan'; enabled = $true; admin = $true; sid = 'S-1-5-21-1-2-3-1001'; rid = 1001; created = $null; lastLogon = '2026-12-11T09:00:00'; passwordLastSet = '2024-01-01T00:00:00'; passwordNeverExpires = $true; passwordExpires = $null; passwordRequired = $true; accountKind = 'local'; builtInAdministrator = $false; guest = $false }
+                [ordered]@{ name = 'Administrator'; enabled = $true; admin = $true; sid = 'S-1-5-21-1-2-3-500'; rid = 500; created = $null; lastLogon = '2026-12-01T09:00:00'; passwordLastSet = '2020-01-01T00:00:00'; passwordNeverExpires = $true; passwordExpires = $null; passwordRequired = $true; accountKind = 'local'; builtInAdministrator = $true; guest = $false }
+                [ordered]@{ name = 'OldAdmin'; enabled = $true; admin = $true; sid = 'S-1-5-21-1-2-3-1002'; rid = 1002; created = $null; lastLogon = '2026-07-21T09:00:00'; passwordLastSet = '2021-01-01T00:00:00'; passwordNeverExpires = $true; passwordExpires = $null; passwordRequired = $true; accountKind = 'local'; builtInAdministrator = $false; guest = $false }
+                [ordered]@{ name = 'NewUser'; enabled = $true; admin = $false; sid = 'S-1-5-21-1-2-3-1003'; rid = 1003; created = '2026-12-08T09:00:00'; lastLogon = '2026-12-10T09:00:00'; passwordLastSet = '2026-12-08T09:00:00'; passwordNeverExpires = $false; passwordExpires = '2027-03-08T09:00:00'; passwordRequired = $true; accountKind = 'local'; builtInAdministrator = $false; guest = $false }
+                [ordered]@{ name = 'Quiet'; enabled = $true; admin = $false; sid = 'S-1-5-21-1-2-3-1004'; rid = 1004; created = $null; lastLogon = '2026-12-11T08:00:00'; passwordLastSet = '2026-06-01T00:00:00'; passwordNeverExpires = $false; passwordExpires = '2026-12-30T00:00:00'; passwordRequired = $true; accountKind = 'local'; builtInAdministrator = $false; guest = $false }
+                [ordered]@{ name = 'Guest'; enabled = $true; admin = $false; sid = 'S-1-5-21-1-2-3-501'; rid = 501; created = $null; lastLogon = $null; passwordLastSet = $null; passwordNeverExpires = $false; passwordExpires = $null; passwordRequired = $true; accountKind = 'local'; builtInAdministrator = $false; guest = $true }
+            )
+            Profiles = @(
+                [ordered]@{ path = 'C:\Users\Jordan'; sid = 'S-1-5-21-1-2-3-1001'; lastUseTime = '2026-12-11T09:00:00'; special = $false; loaded = $true; accountName = 'Jordan'; orphan = $false; temporary = $false }
+                [ordered]@{ path = 'C:\Users\TEMP.HALE-OFFICE'; sid = 'S-1-5-21-9-9-9-9999'; lastUseTime = '2026-12-09T01:00:00'; special = $false; loaded = $false; accountName = $null; orphan = $true; temporary = $true }
+            )
+            SignIns = [ordered]@{
+                readable = $true
+                windowDays = 30
+                successful = @(
+                    [ordered]@{
+                        account = 'Jordan'
+                        count = 4
+                        first = '2026-12-01T09:00:00'
+                        last = '2026-12-11T09:00:00'
+                        logonTypes = @(2, 10)
+                        sources = @([ordered]@{ logonType = 10; ip = '203.0.113.9'; workstation = 'OTHER-PC'; count = 1 })
+                    }
+                )
+                failed = @(
+                    [ordered]@{
+                        account = 'NewUser'
+                        count = 12
+                        sources = @([ordered]@{ ip = '198.51.100.20'; workstation = 'OTHER-PC'; count = 12; day = '2026-12-09' })
+                    }
+                )
+                changes = @(
+                    [ordered]@{ eventId = 4732; time = '2026-12-08T09:05:00'; account = 'OldAdmin'; detail = 'added to Administrators' }
+                )
+            }
         }
     }
     $assessment.findings = @(Get-FCSFindings $assessment)

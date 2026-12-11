@@ -93,6 +93,7 @@ check_bad '\bsudo\b'
 check_bad '\brm[[:space:]]'
 check_bad '\bkill(all)?\b'
 check_bad 'sharing[[:space:]]+-[aer]'
+check_bad 'tmutil[[:space:]]+(enable|setdestination|startbackup|delete)'
 # mkdir is allowed only as: mkdir -p -- for the report folder. 
 if printf '%s\n' "$code" | grep -n 'mkdir' | grep -v 'mkdir -p --' | grep -q .; then
   bad 'unexpected mkdir'
@@ -152,6 +153,41 @@ else
   bad 'no report file'
   cat /tmp/fcs-mac-run.txt || true
 fi
+
+printf '%s\n' 'account verdicts'
+now=1765497600
+old=$((now - 143 * 86400))
+created=$((now - 3 * 86400))
+normal=$(fcs_account_verdict Quiet 1 0 "$now" 0 "$now" jordan '' 0 1 0 0 '' 0)
+case "$normal" in
+  'Looks normal|') ok 'quiet account looks normal' ;;
+  *) bad "quiet account: $normal" ;;
+esac
+oldv=$(fcs_account_verdict OldAdmin 1 1 "$old" 0 "$now" jordan '' 0 1 0 0 '' 0)
+printf '%s\n' "$oldv" | grep -q 'Worth a look' && printf '%s\n' "$oldv" | grep -q 'Admin account other than the main user' && printf '%s\n' "$oldv" | grep -q 'Enabled but unused for 143 days' && ok 'old admin reasons' || bad "old admin: $oldv"
+newv=$(fcs_account_verdict NewUser 1 0 "$now" 0 "$now" jordan "$created" 0 1 0 12 2026-12-09 0)
+printf '%s\n' "$newv" | grep -q 'Created 3 days ago' && printf '%s\n' "$newv" | grep -q '12 failed sign-ins on 2026-12-09' && ok 'new account reasons' || bad "new account: $newv"
+guestv=$(fcs_account_verdict Guest 1 0 '' 1 "$now" jordan '' '' '' 0 0 '' 0)
+printf '%s\n' "$guestv" | grep -q 'Guest account is enabled' && ok 'guest reason' || bad "guest: $guestv"
+pm=$(fcs_pm_label 'Proton Pass')
+[ "$pm" = 'Proton Pass' ] && ok 'proton pass label' || bad "proton pass label: $pm"
+eol=$(fcs_eol_note 'Microsoft Visual C++ 2015-2022 Redistributable')
+[ -z "$eol" ] && ok '2015-2022 not flagged' || bad "2015-2022 flagged: $eol"
+printf '%s\n' 'preserved account name'
+export FCS_PRESERVE='jordan'
+export FCS_COMPUTER='Hale-MacBook'
+export FCS_STATIONS='OTHER-MAC'
+export FCS_USERS=''
+export FCS_CLIENTS=''
+export FCS_CONTACTS=''
+export FCS_SERIALS=''
+export FCS_MACS=''
+export FCS_IPS=''
+export FCS_TECH=''
+export FCS_LABEL='Mac-1'
+export FCS_DOMAIN=''
+kept=$(printf '%s\n' 'jordan on OTHER-MAC from 203.0.113.9 path /Users/jordan' | fcs_redact)
+printf '%s\n' "$kept" | grep -q 'jordan' && printf '%s\n' "$kept" | grep -q '/Users/jordan' && printf '%s\n' "$kept" | grep -q 'WORKSTATION1' && ! printf '%s\n' "$kept" | grep -q 'OTHER-MAC' && ! printf '%s\n' "$kept" | grep -q '203.0.113.9' && ok 'account name kept, source redacted' || bad "preserve line: $kept"
 
 printf '%s\n' 'unredacted folder uses the sanitized client name'
 tmp2=$(mktemp -d)

@@ -334,7 +334,8 @@ fcs_redact() {
     }
     function add_token(kind, token,   nforms, i, hex, key, ph, c, p, t) {
       if (token == "" || length(token) < 2) return
-      if (tolower(token) ~ /^(user|pc|domain|serial|mac|ip|client|contact|tech)[0-9]+$/) return
+      if (tolower(token) ~ /^(user|pc|domain|serial|mac|ip|client|contact|tech|workstation)[0-9]+$/) return
+      if (kind == "user" && (tolower(token) in preserve)) return
       if (kind == "serial") {
         t = tolower(token)
         if (length(token) < 5) return
@@ -362,6 +363,7 @@ fcs_redact() {
       else if (kind == "serial") { ph = "SERIAL" serial_n; serial_n++ }
       else if (kind == "mac") { ph = "MAC" mac_n; mac_n++ }
       else if (kind == "ip") { ph = "IP" ip_n; ip_n++ }
+      else if (kind == "workstation") { ph = "WORKSTATION" ws_n; ws_n++ }
       else return
       seen[key] = ph
       nforms = 1
@@ -408,6 +410,7 @@ fcs_redact() {
       return s
     }
     function user_ph(name,   key) {
+      if (tolower(name) in preserve) return name
       key = "user|" tolower(name)
       if (!(key in seen)) add_token("user", name)
       key = "user|" tolower(name)
@@ -529,7 +532,9 @@ fcs_redact() {
     }
     BEGIN {
       user_n = 1; client_n = 1; contact_n = 1; tech_n = 1
-      serial_n = 1; mac_n = 1; ip_n = 1; tn = 0
+      serial_n = 1; mac_n = 1; ip_n = 1; ws_n = 1; tn = 0
+      n = split(ENVIRON["FCS_PRESERVE"], parts, "\n")
+      for (i = 1; i <= n; i++) if (parts[i] != "") preserve[tolower(parts[i])] = 1
       label = ENVIRON["FCS_LABEL"]
       if (ENVIRON["FCS_COMPUTER"] != "") add_token("computer", ENVIRON["FCS_COMPUTER"])
       if (ENVIRON["FCS_DOMAIN"] != "") {
@@ -541,12 +546,14 @@ fcs_redact() {
       kind_for["FCS_SERIALS"] = "serial"
       kind_for["FCS_MACS"] = "mac"
       kind_for["FCS_IPS"] = "ip"
+      kind_for["FCS_STATIONS"] = "workstation"
       split_lines("FCS_USERS")
       split_lines("FCS_CLIENTS")
       split_lines("FCS_CONTACTS")
       split_lines("FCS_SERIALS")
       split_lines("FCS_MACS")
       split_lines("FCS_IPS")
+      split_lines("FCS_STATIONS")
       if (ENVIRON["FCS_TECH"] != "") add_token("tech", ENVIRON["FCS_TECH"])
       sort_tokens()
     }
@@ -862,6 +869,10 @@ fcs_check_apps() {
     if [ -n "$flag" ]; then
       fcs_finding "$flag ($name $ver)."
     fi
+    eol=$(fcs_eol_note "$name")
+    if [ -n "$eol" ]; then
+      fcs_finding "$name is worth a look: $eol. Software support table copied 2026-12-11."
+    fi
     FCS_APPS="${FCS_APPS}  $name  $ver
 "
     esc_n=$(fcs_json_escape "$name")
@@ -1009,6 +1020,358 @@ $bt"
   fcs_result 'Sharing settings that could be read are in the report.'
 }
 
+fcs_account_verdict() {
+  # Prints "Looks normal|" or "Worth a look|reason; reason".
+  # 1 name 2 enabled 3 admin 4 last_epoch 5 guest 6 now_epoch 7 main
+  # 8 created_epoch 9 password_never 10 password_required
+  # 11 remote 12 failed_count 13 failed_day 14 added_to_admins
+  name=$1
+  en=$2
+  ad=$3
+  last=$4
+  guest=$5
+  now=$6
+  main=$7
+  created=${8:-}
+  pwnever=${9:-}
+  pwreq=${10:-}
+  remote=${11:-0}
+  failedn=${12:-0}
+  failedday=${13:-}
+  added=${14:-0}
+  reasons=''
+  fcs_add_reason() {
+    if [ -n "$reasons" ]; then
+      reasons="$reasons; $1"
+    else
+      reasons=$1
+    fi
+  }
+  if [ "$en" = 1 ] && [ "$guest" = 1 ]; then
+    fcs_add_reason 'Guest account is enabled'
+  fi
+  if [ "$en" = 1 ] && [ "$name" = 'Administrator' ]; then
+    fcs_add_reason 'Built-in Administrator account is enabled'
+  fi
+  if [ "$ad" = 1 ] && [ "$name" = "$main" ]; then
+    fcs_add_reason 'Signed-in user is a local administrator. A standard daily account is safer'
+  elif [ "$ad" = 1 ]; then
+    fcs_add_reason 'Admin account other than the main user'
+  fi
+  if [ -n "$created" ] && [ -n "$now" ]; then
+    cdays=$(( (now - created) / 86400 ))
+    if [ "$cdays" -ge 0 ] && [ "$cdays" -le 30 ]; then
+      if [ "$cdays" -eq 0 ]; then
+        fcs_add_reason 'Created today'
+      elif [ "$cdays" -eq 1 ]; then
+        fcs_add_reason 'Created 1 day ago'
+      else
+        fcs_add_reason "Created $cdays days ago"
+      fi
+    fi
+  fi
+  if [ "$en" = 1 ]; then
+    if [ -z "$last" ]; then
+      fcs_add_reason 'Enabled but never used'
+    else
+      idle=$(( (now - last) / 86400 ))
+      if [ "$idle" -ge 90 ]; then
+        fcs_add_reason "Enabled but unused for $idle days"
+      fi
+    fi
+    if [ "$pwnever" = 1 ]; then
+      fcs_add_reason 'Password never expires'
+    fi
+    if [ "$pwreq" = '0' ]; then
+      fcs_add_reason 'Password is not required'
+    fi
+  fi
+  if [ "$remote" = 1 ]; then
+    fcs_add_reason 'Remote Desktop sign-in from another computer'
+  fi
+  if [ "$failedn" -ge 10 ]; then
+    failtext="$failedn failed sign-ins"
+    if [ -n "$failedday" ]; then
+      failtext="$failtext on $failedday"
+    fi
+    fcs_add_reason "$failtext"
+  fi
+  if [ "$added" = 1 ]; then
+    fcs_add_reason 'Added to Administrators'
+  fi
+  if [ -z "$reasons" ]; then
+    printf '%s\n' 'Looks normal|'
+  else
+    printf '%s\n' "Worth a look|$reasons"
+  fi
+}
+
+fcs_pm_label() {
+  printf '%s' "$1" | awk '
+    {
+      l = tolower($0)
+      if (l ~ /proton[[:space:]]*pass/) { print "Proton Pass"; exit }
+      if (l ~ /bitwarden/) { print "Bitwarden"; exit }
+      if (l ~ /1password/) { print "1Password"; exit }
+      if (l ~ /lastpass/) { print "LastPass"; exit }
+      if (l ~ /dashlane/) { print "Dashlane"; exit }
+      if (l ~ /(^|[^a-z])keeper([^a-z]|$)/) { print "Keeper"; exit }
+      if (l ~ /keepassxc/) { print "KeePassXC"; exit }
+      if (l ~ /keepass/) { print "KeePass"; exit }
+      if (l ~ /nordpass/) { print "NordPass"; exit }
+      if (l ~ /roboform/) { print "RoboForm"; exit }
+      if (l ~ /enpass/) { print "Enpass"; exit }
+    }
+  '
+}
+
+fcs_eol_note() {
+  printf '%s' "$1" | awk '
+    {
+      n = $0
+      l = tolower(n)
+      if (l ~ /visual c\+\+ (2005|2008|2010|2012|2013)/ && l !~ /2015/ && l !~ /2017/ && l !~ /2019/ && l !~ /2022/) {
+        print "out of support"
+        exit
+      }
+      if (l ~ /desktop runtime - 6/ || l ~ /\.net (core |desktop runtime )?6/) { print "out of support"; exit }
+      if (l ~ /desktop runtime - 7/ || l ~ /\.net (core |desktop runtime )?7/) { print "out of support"; exit }
+      if (l ~ /desktop runtime - 8/ || l ~ /\.net (core |desktop runtime )?8/) { print "out of support"; exit }
+      if (l ~ /desktop runtime - 9/ || l ~ /\.net (core |desktop runtime )?9/) { print "out of support"; exit }
+      if (l ~ /python 2\./ || l ~ /python 3\.(7|8|9|10)([^0-9]|$)/) { print "past end of life"; exit }
+    }
+  '
+}
+
+fcs_check_password_managers() {
+  fcs_step 'Password managers' 'Looks in Applications for Proton Pass, Bitwarden, 1Password, and similar programs.'
+  FCS_PM_TEXT=''
+  FCS_PM_JSON=''
+  seen_pm='|'
+  blob=${FCS_APPS:-}
+  for dir in /Applications "$HOME/Applications"; do
+    if [ -d "$dir" ]; then
+      found=$(find "$dir" -maxdepth 2 -name '*.app' -type d 2>/dev/null || true)
+      if [ -n "$found" ]; then
+        blob="$blob
+$found"
+      fi
+    fi
+  done
+  saved_ifs=$IFS
+  IFS='
+'
+  for row in $blob; do
+    [ -n "$row" ] || continue
+    base=$(basename "$row" .app)
+    label=$(fcs_pm_label "$base")
+    [ -n "$label" ] || continue
+    case "$seen_pm" in
+      *"|$label|"*) continue ;;
+    esac
+    seen_pm="$seen_pm$label|"
+    FCS_PM_TEXT="${FCS_PM_TEXT}  $label
+"
+    esc_n=$(fcs_json_escape "$label")
+    if [ -z "$FCS_PM_JSON" ]; then
+      FCS_PM_JSON="{\"name\":\"$esc_n\"}"
+    else
+      FCS_PM_JSON="$FCS_PM_JSON,{\"name\":\"$esc_n\"}"
+    fi
+  done
+  IFS=$saved_ifs
+  if [ -z "$FCS_PM_TEXT" ]; then
+    FCS_PM_TEXT='No password manager was found.'
+    fcs_finding 'No password manager was found.'
+    fcs_result 'No password manager was found.'
+  else
+    fcs_result 'A password manager was found.'
+  fi
+  fcs_log ok 'Password managers' ''
+}
+
+fcs_check_timemachine() {
+  fcs_step 'Time Machine' 'Reads status, destination, and the latest backup. Does not start a backup.'
+  if ! fcs_have tmutil; then
+    FCS_TM_TEXT='tmutil is not on this computer.'
+    fcs_log skipped 'Time Machine' "$FCS_TM_TEXT"
+    fcs_result 'skipped'
+    return
+  fi
+  fcs_capture tmutil destinationinfo
+  dest=$CAP_OUT
+  dest_rc=$CAP_RC
+  fcs_capture tmutil latestbackup
+  latest=$CAP_OUT
+  evident=0
+  case "$dest" in
+    ''|*No\ destination*|*No\ destinations*) ;;
+    *) if [ "$dest_rc" -eq 0 ]; then evident=1; fi ;;
+  esac
+  case "$latest" in
+    ''|*Unable*|*No\ machine*|*No\ backup*) ;;
+    *) evident=1 ;;
+  esac
+  FCS_TM_TEXT="Destination:
+$dest
+Latest:
+$latest"
+  if [ "$evident" -eq 0 ]; then
+    fcs_finding 'No Time Machine backup was evident.'
+    fcs_result 'No Time Machine backup was evident.'
+  else
+    fcs_result 'Time Machine information was read.'
+  fi
+  fcs_log ok 'Time Machine' ''
+}
+
+fcs_json_reasons() {
+  # $1 is "reason; reason" or empty. Prints a JSON array.
+  text=$1
+  if [ -z "$text" ]; then
+    printf '%s' '[]'
+    return
+  fi
+  out=''
+  saved_ifs=$IFS
+  IFS=';'
+  for part in $text; do
+    item=$(printf '%s' "$part" | awk '{ sub(/^ +/, ""); sub(/ +$/, ""); print }')
+    [ -n "$item" ] || continue
+    esc_item=$(fcs_json_escape "$item")
+    if [ -z "$out" ]; then
+      out="\"$esc_item\""
+    else
+      out="$out,\"$esc_item\""
+    fi
+  done
+  IFS=$saved_ifs
+  printf '%s' "[$out]"
+}
+
+fcs_check_accounts() {
+  fcs_step 'Accounts and sign-ins' 'Local accounts with UID 500 or higher, guest, and last sign-in.'
+  main=$(id -un 2>/dev/null || true)
+  now=$(date +%s 2>/dev/null || printf '0')
+  FCS_PRESERVE=$main
+  FCS_STATIONS=''
+  FCS_ACCOUNTS_TEXT=''
+  if ! fcs_have dscl; then
+    FCS_ACCOUNTS_TEXT='dscl is not on this computer.'
+    FCS_ACCOUNTS_JSON='{"Accounts":[],"Profiles":[],"SignIns":{"readable":false,"windowDays":30,"successful":[],"failed":[],"changes":[]}}'
+    fcs_log skipped 'Accounts and sign-ins' "$FCS_ACCOUNTS_TEXT"
+    fcs_result 'skipped'
+    return
+  fi
+  fcs_capture dscl . -list /Users UniqueID
+  user_list=$CAP_OUT
+  fcs_capture dscl . -read /Groups/admin GroupMembership
+  members=$CAP_OUT
+  guest_flag=$(defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled 2>/dev/null || printf '0')
+  json_items=''
+  saved_ifs=$IFS
+  IFS='
+'
+  for row in $user_list; do
+    [ -n "$row" ] || continue
+    user=$(printf '%s' "$row" | awk '{ print $1 }')
+    uid=$(printf '%s' "$row" | awk '{ print $2 }')
+    case "$user" in
+      _*) continue ;;
+    esac
+    case "$uid" in
+      ''|*[!0-9]*) continue ;;
+    esac
+    if [ "$uid" -lt 500 ]; then
+      continue
+    fi
+    admin=0
+    case " $members " in
+      *" $user "*) admin=1 ;;
+    esac
+    guest=0
+    if [ "$user" = 'Guest' ]; then
+      guest=1
+    fi
+    en=1
+    if [ "$user" = 'Guest' ] && [ "$guest_flag" != '1' ]; then
+      en=0
+    fi
+    last=''
+    remote=0
+    if fcs_have last; then
+      last_line=$(last -1 "$user" 2>/dev/null | awk 'NR==1 { print; exit }' || true)
+      case "$last_line" in
+        ''|wtmp\ begins*) ;;
+        *)
+          last=$now
+          hostbit=$(printf '%s' "$last_line" | awk '{ print $2 }')
+          case "$hostbit" in
+            console|ttys*|''|localhost) ;;
+            *[0-9]*.*[0-9]*)
+              remote=1
+              FCS_STATIONS="$FCS_STATIONS
+$hostbit"
+              ;;
+          esac
+          ;;
+      esac
+    fi
+    line=$(fcs_account_verdict "$user" "$en" "$admin" "$last" "$guest" "$now" "$main" '' '' '' "$remote" 0 '' 0)
+    verdict=${line%%|*}
+    why=${line#*|}
+    FCS_PRESERVE="$FCS_PRESERVE
+$user"
+    FCS_ACCOUNTS_TEXT="${FCS_ACCOUNTS_TEXT}$user | enabled=$en | admin=$admin | uid=$uid | $verdict
+"
+    if [ -n "$why" ]; then
+      FCS_ACCOUNTS_TEXT="${FCS_ACCOUNTS_TEXT}  Reasons: $why
+"
+      saved_ifs2=$IFS
+      IFS=';'
+      for part in $why; do
+        item=$(printf '%s' "$part" | awk '{ sub(/^ +/, ""); print }')
+        [ -n "$item" ] || continue
+        fcs_finding "$user: $item."
+      done
+      IFS=$saved_ifs2
+    fi
+    esc_user=$(fcs_json_escape "$user")
+    esc_verdict=$(fcs_json_escape "$verdict")
+    reason_json=$(fcs_json_reasons "$why")
+    if [ "$en" = 1 ]; then en_json=true; else en_json=false; fi
+    if [ "$admin" = 1 ]; then ad_json=true; else ad_json=false; fi
+    if [ "$guest" = 1 ]; then g_json=true; else g_json=false; fi
+    one="{\"name\":\"$esc_user\",\"enabled\":$en_json,\"admin\":$ad_json,\"sid\":null,\"rid\":null,\"uid\":$uid,\"created\":null,\"lastLogon\":null,\"passwordLastSet\":null,\"passwordNeverExpires\":null,\"passwordExpires\":null,\"passwordRequired\":null,\"accountKind\":\"local\",\"builtInAdministrator\":false,\"guest\":$g_json,\"verdict\":\"$esc_verdict\",\"reasons\":$reason_json}"
+    if [ -z "$json_items" ]; then
+      json_items=$one
+    else
+      json_items="$json_items,$one"
+    fi
+  done
+  IFS=$saved_ifs
+  if [ "$guest_flag" = '1' ]; then
+    case "$json_items" in
+      *'"name":"Guest"'*) ;;
+      *)
+        line=$(fcs_account_verdict 'Guest' 1 0 '' 1 "$now" "$main" '' '' '' 0 0 '' 0)
+        verdict=${line%%|*}
+        why=${line#*|}
+        fcs_finding "Guest: Guest account is enabled."
+        reason_json=$(fcs_json_reasons "$why")
+        one="{\"name\":\"Guest\",\"enabled\":true,\"admin\":false,\"sid\":null,\"rid\":null,\"uid\":null,\"created\":null,\"lastLogon\":null,\"passwordLastSet\":null,\"passwordNeverExpires\":null,\"passwordExpires\":null,\"passwordRequired\":null,\"accountKind\":\"local\",\"builtInAdministrator\":false,\"guest\":true,\"verdict\":\"$(fcs_json_escape "$verdict")\",\"reasons\":$reason_json}"
+        if [ -z "$json_items" ]; then json_items=$one; else json_items="$json_items,$one"; fi
+        FCS_ACCOUNTS_TEXT="${FCS_ACCOUNTS_TEXT}Guest | enabled=1 | admin=0 | $verdict
+  Reasons: $why
+"
+        ;;
+    esac
+  fi
+  FCS_ACCOUNTS_JSON="{\"Accounts\":[$json_items],\"Profiles\":[],\"SignIns\":{\"readable\":false,\"windowDays\":30,\"successful\":[],\"failed\":[],\"changes\":[]}}"
+  fcs_log ok 'Accounts and sign-ins' ''
+  fcs_result 'Account list was read.'
+}
+
 fcs_build_text() {
   if [ -z "$FCS_FINDINGS" ]; then
     FCS_FINDINGS='- No issues stood out in this list.
@@ -1017,11 +1380,12 @@ fcs_build_text() {
   notice='This script is read-only. It does not change settings, install software, start or stop services, or send this report anywhere.
 Run this only with the client'"'"'s signed authorization.
 Nothing in this report is sent off this Mac.
-Collected: macOS version, pending updates, FileVault, firewall, Gatekeeper, SIP, screen lock, administrators, installed apps, remote-access tools, login items, and sharing services.'
+Collected: macOS version, pending updates, FileVault, firewall, Gatekeeper, SIP, screen lock, administrators, installed apps, password managers, Time Machine, accounts and sign-ins, remote-access tools, login items, and sharing services.'
   if [ "$FCS_REDACT" -eq 1 ]; then
     notice="$notice
 Client and contact details were left out. The device label and the date were kept.
-Other names are placeholders such as USER1, PC1, CLIENT1, and CONTACT1."
+Other names are placeholders such as USER1, PC1, CLIENT1, and CONTACT1.
+Local account names are kept. Sign-in source addresses and other computer names are placeholders."
   fi
   FCS_TEXT="$(fcs_header)
 
@@ -1068,6 +1432,19 @@ Installed applications
 ------------------------------------------------------------
 $FCS_APPS
 ------------------------------------------------------------
+Password managers
+------------------------------------------------------------
+${FCS_PM_TEXT:-}
+------------------------------------------------------------
+Time Machine
+------------------------------------------------------------
+${FCS_TM_TEXT:-}
+------------------------------------------------------------
+Accounts and sign-ins
+------------------------------------------------------------
+Each account has a verdict of Looks normal or Worth a look.
+${FCS_ACCOUNTS_TEXT:-}
+------------------------------------------------------------
 Remote-access tools
 ------------------------------------------------------------
 ${FCS_REMOTE:-}
@@ -1092,7 +1469,8 @@ fcs_build_json() {
       "$(esc "$FCS_CLIENT")" "$(esc "$FCS_CONTACT")" "$(esc "$FCS_INFO")" "$(esc "$FCS_LABEL")" \
       "$(esc "$FCS_USER")" "$(esc "$FCS_LOCATION")" "$(esc "$FCS_CONCERN")" "$(esc "$FCS_TECH")" "$(esc "$FCS_GENERATED")")
   fi
-  FCS_JSON=$(printf '{\n  "schema": "folsom-cyber-shield.assessment.v1",\n  "product": "Folsom Cyber Shield",\n  "readOnly": true,\n  "platform": "macOS",\n  "redacted": %s,\n  "deviceLabel": "%s",\n  "header": %s,\n  "saveNote": "%s",\n  "findings": "%s",\n  "log": "%s",\n  "os": "%s",\n  "fileVault": "%s",\n  "firewall": "%s",\n  "gatekeeper": "%s",\n  "screenLock": "%s",\n  "administrators": "%s",\n  "apps": [%s],\n  "remoteAccess": "%s",\n  "startup": "%s",\n  "sharing": "%s"\n}\n' \
+  accounts_json=${FCS_ACCOUNTS_JSON:-'{"Accounts":[],"Profiles":[],"SignIns":{"readable":false,"windowDays":30,"successful":[],"failed":[],"changes":[]}}'}
+  FCS_JSON=$(printf '{\n  "schema": "folsom-cyber-shield.assessment.v1",\n  "product": "Folsom Cyber Shield",\n  "readOnly": true,\n  "platform": "macOS",\n  "redacted": %s,\n  "deviceLabel": "%s",\n  "header": %s,\n  "saveNote": "%s",\n  "findings": "%s",\n  "log": "%s",\n  "os": "%s",\n  "fileVault": "%s",\n  "firewall": "%s",\n  "gatekeeper": "%s",\n  "screenLock": "%s",\n  "administrators": "%s",\n  "apps": [%s],\n  "passwordManagers": {"Found": [%s]},\n  "timeMachine": "%s",\n  "accounts": %s,\n  "remoteAccess": "%s",\n  "startup": "%s",\n  "sharing": "%s"\n}\n' \
     "$(if [ "$FCS_REDACT" -eq 1 ]; then printf 'true'; else printf 'false'; fi)" \
     "$(esc "$FCS_LABEL")" \
     "$header" \
@@ -1106,6 +1484,9 @@ fcs_build_json() {
     "$(esc "${FCS_SCREEN_TEXT:-}")" \
     "$(esc "$FCS_ADMINS")" \
     "${FCS_APP_JSON:-}" \
+    "${FCS_PM_JSON:-}" \
+    "$(esc "${FCS_TM_TEXT:-}")" \
+    "$accounts_json" \
     "$(esc "${FCS_REMOTE:-}")" \
     "$(esc "${FCS_STARTUP:-}")" \
     "$(esc "${FCS_SHARE:-}")")
@@ -1113,18 +1494,20 @@ fcs_build_json() {
 
 fcs_apply_redaction() {
   [ "$FCS_REDACT" -eq 1 ] || return 0
-  account=$(id -un 2>/dev/null || true)
   host=$(hostname 2>/dev/null || true)
   export FCS_LABEL FCS_TECH
   export FCS_COMPUTER="${FCS_COMPUTER:-$host}"
   export FCS_DOMAIN=''
-  FCS_USERS=$(printf '%s\n%s\n%s\n' "$account" "$FCS_CONTACT" "$FCS_USER")
+  # Account names stay. Contact and device-user names are still removed
+  # unless they are the same as an account name.
+  FCS_USERS=$(printf '%s\n%s\n' "$FCS_CONTACT" "$FCS_USER")
   FCS_CLIENTS=$FCS_CLIENT
   FCS_CONTACTS=$FCS_INFO
   FCS_SERIALS=$FCS_SERIAL
   FCS_MACS=''
   FCS_IPS=''
   export FCS_USERS FCS_CLIENTS FCS_CONTACTS FCS_SERIALS FCS_MACS FCS_IPS
+  export FCS_PRESERVE FCS_STATIONS
   FCS_TEXT=$(printf '%s\n' "$FCS_TEXT" | fcs_redact)
   FCS_JSON=$(printf '%s\n' "$FCS_JSON" | fcs_redact)
   FCS_LOG=$(printf '%s\n' "$FCS_LOG" | fcs_redact)
@@ -1182,7 +1565,14 @@ $FCS_LOG"
 
 fcs_main() {
   STEP_N=0
-  STEP_TOTAL=11
+  STEP_TOTAL=14
+  FCS_PM_TEXT=''
+  FCS_PM_JSON=''
+  FCS_TM_TEXT=''
+  FCS_ACCOUNTS_TEXT=''
+  FCS_ACCOUNTS_JSON='{"Accounts":[],"Profiles":[],"SignIns":{"readable":false,"windowDays":30,"successful":[],"failed":[],"changes":[]}}'
+  FCS_PRESERVE=$(id -un 2>/dev/null || true)
+  FCS_STATIONS=''
   fcs_banner
   printf '\n%s\n\n' 'Answer a few questions before any checks. Ctrl+C stops here.'
   fcs_resolve_intake
@@ -1195,6 +1585,9 @@ fcs_main() {
   fcs_check_screen
   fcs_check_admins
   fcs_check_apps
+  fcs_check_password_managers
+  fcs_check_timemachine
+  fcs_check_accounts
   fcs_check_remote
   fcs_check_startup
   fcs_check_sharing
