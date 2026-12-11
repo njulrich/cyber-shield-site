@@ -30,6 +30,7 @@ public static class AssessmentParser
         {
             ParseMac(root, picture);
         }
+        CollectionNotes.Add(root, picture);
         return picture;
     }
 

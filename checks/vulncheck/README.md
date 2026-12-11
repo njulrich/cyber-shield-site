@@ -130,6 +130,10 @@ Configuration items from the collection report are included: BitLocker off, fire
 
 If `Reports/<ClientName>/` already has an earlier report for the same device label, the top of the new report has three groups: **Fixed** (it was in the last report and is gone), **Still open** (with how long, from the first visit it showed up and stayed), and **New**. A row matches on device label + software/setting + CVE.
 
+The same section compares accounts when both reports have an account list. An account matches on device label + SID, or on the name if there is no SID, or on the uid if there is no name. It lists **Added**, **Removed**, and **Changed** (enabled, admin, password never expires, password required, and the verdict). A profile that is newly orphan or temporary is listed too. An older report with no account list is left alone; those accounts are not all marked new.
+
+Accounts marked `Worth a look`, end-of-life software from the collection (.NET through 9, old Visual C++ redistributables, and old Python), a missing password manager, and no evident backup are rows in the findings table. Their CVE and CISA KEV columns are `n/a`. Sign-in IP addresses are not copied into that table.
+
 `--redact` drops the whole header except the device label and the date, and it also strips usernames, the computer name, serials, and IP addresses from the text. The file goes to `Reports/redacted/<date>/`, so the client name is not in the path. Redacted runs compare only against earlier redacted reports.
 
 ## Offline comparison

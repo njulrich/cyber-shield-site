@@ -142,7 +142,8 @@ public static class Program
             ? Path.Combine(store.Root, "Reports", "redacted")
             : Path.Combine(store.Root, "Reports", SafeNames.ClientFolder(answers.ClientName)!);
         var history = History.Load(historyFolder);
-        report.Changes = VisitComparison.Compare(history, answers.DeviceLabel, answers.Generated, report.Findings);
+        report.Accounts = picture.Accounts;
+        report.Changes = VisitComparison.Compare(history, answers.DeviceLabel, answers.Generated, report.Findings, picture.Accounts);
         if (options.Redact)
         {
             ReportWriter.ApplyRedaction(report, RedactionSeeds.From(answers, picture));

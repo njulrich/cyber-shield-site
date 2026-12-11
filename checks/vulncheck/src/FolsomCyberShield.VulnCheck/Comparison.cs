@@ -6,11 +6,15 @@ public sealed class StoredVisit
     public required string FileName { get; init; }
     public required string DeviceLabel { get; init; }
     public required List<FindingRow> Findings { get; init; }
+    public DeviceAccounts? Accounts { get; init; }
 }
 
 public static class VisitComparison
 {
-    public static ChangeSet? Compare(IReadOnlyList<StoredVisit> history, string device, DateTimeOffset currentWhen, IReadOnlyList<FindingRow> current)
+    public static ChangeSet? Compare(IReadOnlyList<StoredVisit> history, string device, DateTimeOffset currentWhen, IReadOnlyList<FindingRow> current) =>
+        Compare(history, device, currentWhen, current, null);
+
+    public static ChangeSet? Compare(IReadOnlyList<StoredVisit> history, string device, DateTimeOffset currentWhen, IReadOnlyList<FindingRow> current, DeviceAccounts? currentAccounts)
     {
         var prior = history
             .Where(visit => visit.DeviceLabel.Equals(device, StringComparison.OrdinalIgnoreCase))
@@ -52,6 +56,7 @@ public static class VisitComparison
             changes.StillOpen.Add(Item(row, first.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), days));
         }
 
+        changes.Accounts = AccountDiff.Build(device, baseline.Accounts, currentAccounts);
         return changes;
     }
 
@@ -147,7 +152,8 @@ public static class History
                 Generated = when,
                 FileName = Path.GetFileName(path),
                 DeviceLabel = report.DeviceLabel,
-                Findings = report.Findings ?? new List<FindingRow>()
+                Findings = report.Findings ?? new List<FindingRow>(),
+                Accounts = report.Accounts
             });
         }
         return visits;

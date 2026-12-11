@@ -264,7 +264,9 @@ public class ReportShapeTests
         Assert.Contains(asObject.IdentityTokens, token => token == "192.168.1.42");
 
         var wrapped = JsonNode.Parse(windows.ToJsonString())!.AsObject();
-        wrapped["remoteTools"] = new JsonArray(wrapped["remoteTools"]!.DeepClone());
+        var remote = wrapped["remoteTools"]!;
+        var oneTool = remote is JsonArray remoteList ? remoteList[0]!.DeepClone() : remote.DeepClone();
+        wrapped["remoteTools"] = oneTool;
         wrapped["bitlocker"]!["Volumes"] = wrapped["bitlocker"]!["Volumes"]![0]!.DeepClone();
         wrapped["firewall"]!["Profiles"] = wrapped["firewall"]!["Profiles"]![0]!.DeepClone();
         wrapped["os"]!["Adapters"] = wrapped["os"]!["Adapters"]![0]!.DeepClone();

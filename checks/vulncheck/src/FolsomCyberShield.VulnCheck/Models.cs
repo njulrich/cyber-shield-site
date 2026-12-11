@@ -25,6 +25,19 @@ public sealed class FindingRow
             Fix = fix
         };
 
+    public static FindingRow Listed(string device, string finding, string software, string severity, string why, string fix) =>
+        new()
+        {
+            Finding = finding,
+            Device = device,
+            Software = software,
+            CveDisplay = "n/a",
+            Kev = "n/a",
+            Severity = severity,
+            Why = why,
+            Fix = fix
+        };
+
     public static FindingRow Verify(string device, string software, string why) =>
         new()
         {
@@ -64,6 +77,8 @@ public sealed class ChangeSet
 
     [JsonPropertyName("new")]
     public List<ChangeItem> NewItems { get; set; } = new();
+
+    public AccountChanges? Accounts { get; set; }
 }
 
 public sealed class VulnReport
@@ -80,6 +95,11 @@ public sealed class VulnReport
     public ChangeSet? Changes { get; set; }
     public List<CheckedItem> Checked { get; set; } = new();
     public List<FindingRow> Findings { get; set; } = new();
+
+    /// <summary>
+    /// Null when the collection report had no accounts section (an older visit).
+    /// </summary>
+    public DeviceAccounts? Accounts { get; set; }
 }
 
 public sealed class SoftwareTarget
@@ -110,4 +130,5 @@ public sealed class DevicePicture
     public OsHint? OsHint { get; set; }
     public List<SoftwareTarget> Software { get; } = new();
     public List<FindingRow> Config { get; } = new();
+    public DeviceAccounts? Accounts { get; set; }
 }

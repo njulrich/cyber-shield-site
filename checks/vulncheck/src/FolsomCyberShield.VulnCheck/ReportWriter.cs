@@ -140,7 +140,63 @@ public static class ReportWriter
         sb.AppendLine("### New");
         sb.AppendLine();
         AppendGroup(sb, changes.NewItems, static item => $"{item.Software} - {item.Cve}");
+        AppendAccountChanges(sb, changes.Accounts);
         return sb.ToString().TrimEnd();
+    }
+
+    private static void AppendAccountChanges(StringBuilder sb, AccountChanges? accounts)
+    {
+        if (accounts is null)
+        {
+            return;
+        }
+        sb.AppendLine("### Accounts");
+        sb.AppendLine();
+        if (!accounts.Compared)
+        {
+            sb.AppendLine(accounts.Note ?? "Accounts were not compared.");
+            sb.AppendLine();
+            return;
+        }
+        sb.AppendLine("#### Added");
+        sb.AppendLine();
+        AppendAccountList(sb, accounts.Added);
+        sb.AppendLine("#### Removed");
+        sb.AppendLine();
+        AppendAccountList(sb, accounts.Removed);
+        sb.AppendLine("#### Changed");
+        sb.AppendLine();
+        AppendAccountList(sb, accounts.Changed);
+        sb.AppendLine("#### New orphan or temporary profiles");
+        sb.AppendLine();
+        if (accounts.NewOrphanOrTemporary.Count == 0)
+        {
+            sb.AppendLine("- None.");
+            sb.AppendLine();
+            return;
+        }
+        foreach (var profile in accounts.NewOrphanOrTemporary)
+        {
+            var flags = profile.Orphan && profile.Temporary ? "orphan, temporary" : profile.Orphan ? "orphan" : "temporary";
+            sb.AppendLine("- " + (profile.Path ?? profile.Sid ?? profile.AccountName ?? "profile") + " (" + flags + ")");
+        }
+        sb.AppendLine();
+    }
+
+    private static void AppendAccountList(StringBuilder sb, IReadOnlyList<AccountDelta> items)
+    {
+        if (items.Count == 0)
+        {
+            sb.AppendLine("- None.");
+            sb.AppendLine();
+            return;
+        }
+        foreach (var item in items)
+        {
+            var id = !string.IsNullOrWhiteSpace(item.Sid) ? item.Sid : item.Uid is int uid ? "uid " + uid.ToString(CultureInfo.InvariantCulture) : item.Name;
+            sb.AppendLine("- " + item.Name + " (" + id + ") - " + item.Summary);
+        }
+        sb.AppendLine();
     }
 
     public static string ToHtml(VulnReport report)
@@ -223,6 +279,7 @@ public static class ReportWriter
             item.Software = redactor.Apply(item.Software);
             item.Result = redactor.Apply(item.Result);
         }
+        RedactAccounts(report.Accounts, redactor);
         if (report.Changes is null)
         {
             return;
@@ -233,6 +290,39 @@ public static class ReportWriter
             item.Finding = redactor.Apply(item.Finding);
             item.Software = redactor.Apply(item.Software);
             item.Device = report.DeviceLabel;
+        }
+        if (report.Changes.Accounts is not null)
+        {
+            report.Changes.Accounts.Note = redactor.Apply(report.Changes.Accounts.Note ?? "");
+            foreach (var item in report.Changes.Accounts.Added.Concat(report.Changes.Accounts.Removed).Concat(report.Changes.Accounts.Changed))
+            {
+                item.Name = redactor.Apply(item.Name);
+                item.Summary = redactor.Apply(item.Summary);
+                item.Device = report.DeviceLabel;
+            }
+            foreach (var profile in report.Changes.Accounts.NewOrphanOrTemporary)
+            {
+                profile.Path = redactor.Apply(profile.Path);
+                profile.AccountName = redactor.Apply(profile.AccountName);
+            }
+        }
+    }
+
+    private static void RedactAccounts(DeviceAccounts? accounts, Redactor redactor)
+    {
+        if (accounts is null)
+        {
+            return;
+        }
+        foreach (var account in accounts.Accounts)
+        {
+            account.Name = redactor.Apply(account.Name);
+            account.Reasons = account.Reasons.Select(redactor.Apply).ToList();
+        }
+        foreach (var profile in accounts.Profiles)
+        {
+            profile.Path = redactor.Apply(profile.Path);
+            profile.AccountName = redactor.Apply(profile.AccountName);
         }
     }
 
@@ -265,6 +355,45 @@ public static class ReportWriter
             return item.Software + " - " + item.Cve + " - open since " + item.FirstSeen + " (" + days + ")";
         });
         Group("New", changes.NewItems, item => item.Software + " - " + item.Cve);
+        if (changes.Accounts is not null)
+        {
+            sb.AppendLine("<h3>Accounts</h3>");
+            if (!changes.Accounts.Compared)
+            {
+                sb.AppendLine("<p>" + H(changes.Accounts.Note ?? "Accounts were not compared.") + "</p>");
+            }
+            else
+            {
+                void People(string title, IReadOnlyList<AccountDelta> items)
+                {
+                    sb.AppendLine("<h4>" + H(title) + "</h4><ul>");
+                    if (items.Count == 0)
+                    {
+                        sb.AppendLine("<li>None.</li>");
+                    }
+                    foreach (var item in items)
+                    {
+                        var id = !string.IsNullOrWhiteSpace(item.Sid) ? item.Sid : item.Uid is int uid ? "uid " + uid.ToString(CultureInfo.InvariantCulture) : item.Name;
+                        sb.AppendLine("<li>" + H(item.Name + " (" + id + ") - " + item.Summary) + "</li>");
+                    }
+                    sb.AppendLine("</ul>");
+                }
+                People("Added", changes.Accounts.Added);
+                People("Removed", changes.Accounts.Removed);
+                People("Changed", changes.Accounts.Changed);
+                sb.AppendLine("<h4>New orphan or temporary profiles</h4><ul>");
+                if (changes.Accounts.NewOrphanOrTemporary.Count == 0)
+                {
+                    sb.AppendLine("<li>None.</li>");
+                }
+                foreach (var profile in changes.Accounts.NewOrphanOrTemporary)
+                {
+                    var flags = profile.Orphan && profile.Temporary ? "orphan, temporary" : profile.Orphan ? "orphan" : "temporary";
+                    sb.AppendLine("<li>" + H((profile.Path ?? profile.Sid ?? "profile") + " (" + flags + ")") + "</li>");
+                }
+                sb.AppendLine("</ul>");
+            }
+        }
         return sb.ToString();
     }
 
