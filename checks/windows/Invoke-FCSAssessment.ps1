@@ -1258,6 +1258,9 @@ function Get-FCSFindings {
     if ($taskRows.Count -eq 0) { $taskRows = ConvertTo-FCSList (Get-FCSProp $startupTasks 'LogonTasks') }
     foreach ($line in (Get-FCSRemovedAccountTaskFindings -Tasks $taskRows -AccountSids $accountSids)) { $found.Add($line) }
     foreach ($line in (Get-FCSAccountFindings -Accounts (Get-FCSProp (Get-FCSProp $Assessment 'accounts') 'Accounts') -Profiles (Get-FCSProp (Get-FCSProp $Assessment 'accounts') 'Profiles') -SignIns (Get-FCSProp (Get-FCSProp $Assessment 'accounts') 'SignIns') -MainUser ([string](Get-FCSProp (Get-FCSProp $Assessment 'os') 'UserName' '')) -AsOf (Get-Date))) { $found.Add($line) }
+    foreach ($line in (Get-FCSDeviceHistoryFindings (Get-FCSProp $Assessment 'deviceHistory'))) { $found.Add($line) }
+    foreach ($line in (Get-FCSTaskReviewFindings (Get-FCSProp (Get-FCSProp $Assessment 'scheduledTasks') 'Tasks'))) { $found.Add($line) }
+    foreach ($line in (Get-FCSWalletFindings (Get-FCSProp $Assessment 'cryptoWallets'))) { $found.Add($line) }
     if ($found.Count -eq 0) { $found.Add('No issues stood out in this list.') }
     foreach ($line in $found) { Write-Output $line }
 }
@@ -2079,6 +2082,507 @@ function ConvertTo-FCSSignInSummary {
 }
 
 
+# --- Device history, task review, confirmations, wallets -----------------
+
+function Test-FCSRandomTaskName {
+    param([string]$Name)
+    if ([string]::IsNullOrWhiteSpace($Name)) { return $false }
+    $n = $Name.Trim()
+    if ($n -match '^[{(]?[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}[)}]?$') { return $true }
+    if ($n -match '^[0-9A-Fa-f]{16,}$') { return $true }
+    $letters = ($n -replace '[^A-Za-z]', '')
+    if ($letters.Length -ge 8) {
+        $vowels = ([regex]::Matches($letters, '[AEIOUaeiou]')).Count
+        if ($vowels -eq 0) { return $true }
+    }
+    return $false
+}
+
+function Test-FCSUserWritablePath {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    $p = $Path.ToLower()
+    if ($p -match '\\appdata\\') { return $true }
+    if ($p -match '\\temp\\' -or $p -match '\\tmp\\') { return $true }
+    if ($p -match '\\downloads\\') { return $true }
+    if ($p -match '\\users\\public\\') { return $true }
+    if ($p -match '\\programdata\\[^\\]+$') { return $true }
+    return $false
+}
+
+function Test-FCSKnownSigner {
+    param([string]$Signer)
+    if ([string]::IsNullOrWhiteSpace($Signer)) { return $false }
+    return [bool]($Signer -match '(?i)Google|Microsoft|Brave|Adobe|Zoom Video|Dell')
+}
+
+function Test-FCSUpdaterHint {
+    param([string]$Name, [string]$Exe)
+    $blob = ($Name + ' ' + $Exe)
+    return [bool]($blob -match '(?i)update|updater|onedrive|office|edge|brave|adobe|zoom|dell|google')
+}
+
+function Get-FCSFileLeaf {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return '' }
+    $part = $Path -replace '/', '\'
+    $i = $part.LastIndexOf('\')
+    if ($i -ge 0) { return $part.Substring($i + 1).ToLower() }
+    return $part.ToLower()
+}
+
+function Test-FCSScriptHostDownload {
+    param([string]$Exe, [string]$Arguments)
+    $leaf = Get-FCSFileLeaf $Exe
+    $hostOk = $leaf -match '^(powershell|powershell\.exe|pwsh|pwsh\.exe|cmd|cmd\.exe|wscript|wscript\.exe|cscript|cscript\.exe|mshta|mshta\.exe|rundll32|rundll32\.exe)$'
+    if (-not $hostOk) { return $false }
+    $a = [string]$Arguments
+    $web = 'invoke-' + 'webrequest'
+    $rest = 'invoke-' + 'restmethod'
+    return [bool]($a -match ('(?i)-enc|-encodedcommand|frombase64string|downloadstring|downloadfile|' + $web + '|' + $rest + '|\biwr\b|\bcurl\b|\bwget\b|bitsadmin|certutil|http://|https://|javascript:'))
+}
+
+function Test-FCSClipboardHint {
+    param([string]$Text)
+    return [bool]([string]$Text -match '(?i)clipboard|clipper')
+}
+
+function Add-FCSUniqueString {
+    param($List, $Seen, [string]$Value)
+    if ([string]::IsNullOrWhiteSpace($Value)) { return }
+    $key = $Value.Trim().ToLower()
+    if ($Seen.ContainsKey($key)) { return }
+    $Seen[$key] = $true
+    $List.Add($Value.Trim())
+}
+
+function Get-FCSTaskVerdict {
+    param($Task, $AccountSids)
+    $reasons = New-Object System.Collections.Generic.List[string]
+    $name = [string](Get-FCSProp $Task 'name' '')
+    $runAs = [string](Get-FCSProp $Task 'runAs' '')
+    $sid = [string](Get-FCSProp $Task 'sid' '')
+    $actions = ConvertTo-FCSList (Get-FCSProp $Task 'actions')
+    if ($actions.Count -eq 0) {
+        $one = New-Object System.Collections.Generic.List[object]
+        $one.Add([ordered]@{
+            exe = [string](Get-FCSProp $Task 'exe' '')
+            arguments = [string](Get-FCSProp $Task 'arguments' '')
+            exists = (Get-FCSProp $Task 'exists')
+            signatureStatus = [string](Get-FCSProp $Task 'signatureStatus' '')
+            signer = [string](Get-FCSProp $Task 'signer' '')
+        })
+        $actions = $one
+    }
+    $removed = $false
+    if ($sid -match '(?i)^S-1-5-21-') {
+        if (-not $AccountSids -or -not $AccountSids.ContainsKey($sid)) { $removed = $true }
+    }
+    $updater = $false
+    $systemWritable = $false
+    $missing = $false
+    $writable = $false
+    $badSig = $false
+    $unknownSigner = $false
+    $download = $false
+    $clipboard = (Test-FCSClipboardHint $name)
+    $clipboardWritable = $false
+    foreach ($action in $actions) {
+        $exe = [string](Get-FCSProp $action 'exe' '')
+        $args = [string](Get-FCSProp $action 'arguments' '')
+        $exists = Get-FCSProp $action 'exists'
+        if ($null -eq $exists) { $exists = (Get-FCSProp $Task 'exists') }
+        $status = [string](Get-FCSProp $action 'signatureStatus' '')
+        if (-not $status) { $status = [string](Get-FCSProp $Task 'signatureStatus' '') }
+        $signer = [string](Get-FCSProp $action 'signer' '')
+        if (-not $signer) { $signer = [string](Get-FCSProp $Task 'signer' '') }
+        if ($exe -and $exists -eq $false) { $missing = $true }
+        $isWritable = (Test-FCSUserWritablePath $exe)
+        if ($isWritable) { $writable = $true }
+        if ($exe -and $exists -ne $false) {
+            if ($status -and $status -ne 'Valid') { $badSig = $true }
+            elseif ($status -eq 'Valid' -and -not (Test-FCSKnownSigner $signer)) { $unknownSigner = $true }
+        }
+        if (Test-FCSScriptHostDownload $exe $args) { $download = $true }
+        if ((Test-FCSClipboardHint ($name + ' ' + $exe + ' ' + $args)) -and $isWritable) { $clipboardWritable = $true }
+        $runUpper = $runAs.ToUpper()
+        $isSystem = ($runUpper -eq 'SYSTEM' -or $runUpper -eq 'NT AUTHORITY\SYSTEM' -or $sid -eq 'S-1-5-18')
+        if ($isSystem -and $isWritable) { $systemWritable = $true }
+        if ($status -eq 'Valid' -and (Test-FCSKnownSigner $signer) -and (Test-FCSUpdaterHint $name $exe) -and $exists -ne $false) {
+            $updater = $true
+        }
+    }
+    if ($updater -and -not $removed -and -not $download -and -not $clipboardWritable -and -not $systemWritable -and -not $missing) {
+        return [ordered]@{ verdict = 'Looks normal'; reasons = (New-Object System.Collections.Generic.List[string]); label = 'updater - keep' }
+    }
+    if (Test-FCSRandomTaskName $name) { $reasons.Add('Task name is only a GUID or random') }
+    if ($missing) { $reasons.Add('Target program is missing') }
+    if ($writable) { $reasons.Add('Target is in a user-writable location') }
+    if ($badSig) { $reasons.Add('Program has no valid signature') }
+    if ($unknownSigner) { $reasons.Add('Signer is not a well-known vendor') }
+    if ($systemWritable) { $reasons.Add('Runs as SYSTEM from a user-writable path') }
+    if ($removed) { $reasons.Add('Task is for an account that is not on this PC') }
+    if ($download) { $reasons.Add('Runs a script host with encoded or download-style arguments') }
+    if ($clipboard -or $clipboardWritable) { $reasons.Add('Clipboard-related name or command running from a user-writable path') }
+    $verdict = 'Looks normal'
+    if ($reasons.Count -gt 0) { $verdict = 'Worth a look' }
+    return [ordered]@{ verdict = $verdict; reasons = $reasons; label = '' }
+}
+
+function Get-FCSHistoryClues {
+    param([string]$Text, [string]$Source)
+    $found = New-Object System.Collections.Generic.List[object]
+    if ([string]::IsNullOrWhiteSpace($Text)) {
+        Write-Output -NoEnumerate $found
+        return
+    }
+    $pair = [regex]::Matches($Text, '([A-Za-z0-9][A-Za-z0-9._-]{1,30})\\([^\\,;]{1,80})')
+    foreach ($m in $pair) {
+        $found.Add([ordered]@{ kind = 'computer'; name = $m.Groups[1].Value; source = $Source })
+        $user = $m.Groups[2].Value.Trim()
+        if ($user -and $user -notmatch '^(?i)SYSTEM$') {
+            $found.Add([ordered]@{ kind = 'user'; name = $user; source = $Source })
+        }
+    }
+    $renamed = [regex]::Matches($Text, '(?i)from\s+([A-Za-z0-9][A-Za-z0-9._-]{1,40})\s+to\s+([A-Za-z0-9][A-Za-z0-9._-]{1,40})')
+    foreach ($m in $renamed) {
+        $found.Add([ordered]@{ kind = 'computer'; name = $m.Groups[1].Value; source = $Source })
+    }
+    Write-Output -NoEnumerate $found
+}
+
+function Get-FCSSourceOsDates {
+    param([string[]]$KeyNames)
+    $dates = New-Object System.Collections.Generic.List[string]
+    $seen = @{}
+    foreach ($name in @($KeyNames)) {
+        if (-not $name) { continue }
+        $hits = [regex]::Matches($name, '(19|20)[0-9]{2}[-/][0-9]{1,2}[-/][0-9]{1,2}')
+        foreach ($hit in $hits) {
+            Add-FCSUniqueString $dates $seen ($hit.Value -replace '/', '-')
+        }
+    }
+    Write-Output -NoEnumerate $dates
+}
+
+function Merge-FCSDeviceHistory {
+    param($Clues, [string]$CurrentComputer, $CurrentUsers, $InstallDate, $EarlierDates)
+    $computers = New-Object System.Collections.Generic.List[object]
+    $users = New-Object System.Collections.Generic.List[object]
+    $seenC = @{}
+    $seenU = @{}
+    $current = ''
+    if ($CurrentComputer) { $current = $CurrentComputer.Trim().ToLower() }
+    $userSet = @{}
+    foreach ($user in (ConvertTo-FCSList $CurrentUsers)) {
+        $short = (Get-FCSShortName ([string]$user)).ToLower()
+        if ($short) { $userSet[$short] = $true }
+    }
+    foreach ($clue in (Copy-FCSListItems $Clues)) {
+        $kind = [string](Get-FCSProp $clue 'kind' '')
+        $name = [string](Get-FCSProp $clue 'name' '')
+        $source = [string](Get-FCSProp $clue 'source' '')
+        if (-not $name) { continue }
+        if ($kind -eq 'computer') {
+            if ($current -and $name.ToLower() -eq $current) { continue }
+            $key = $name.ToLower()
+            if ($seenC.ContainsKey($key)) { continue }
+            $seenC[$key] = $true
+            $computers.Add([ordered]@{ name = $name; source = $source })
+        } elseif ($kind -eq 'user') {
+            $short = (Get-FCSShortName $name).ToLower()
+            if ($userSet.ContainsKey($short)) { continue }
+            if ($seenU.ContainsKey($short)) { continue }
+            $seenU[$short] = $true
+            $users.Add([ordered]@{ name = $name; source = $source })
+        }
+    }
+    return [ordered]@{
+        installDate = $InstallDate
+        earlierInstallDates = (ConvertTo-FCSList $EarlierDates)
+        earlierComputers = $computers
+        earlierUsers = $users
+        currentComputer = $CurrentComputer
+    }
+}
+
+function Get-FCSDeviceHistoryFindings {
+    param($History)
+    if ($null -eq $History) { return }
+    $computers = ConvertTo-FCSList (Get-FCSProp $History 'earlierComputers')
+    $users = ConvertTo-FCSList (Get-FCSProp $History 'earlierUsers')
+    if ($computers.Count -gt 0 -or $users.Count -gt 0) {
+        Write-Output 'This PC was set up before under another name/account; confirm with the client.'
+    }
+}
+
+function Get-FCSConfirmations {
+    param($Accounts, $History, $Tasks)
+    $rows = New-Object System.Collections.Generic.List[object]
+    foreach ($account in (Copy-FCSListItems $Accounts)) {
+        if ((Get-FCSProp $account 'enabled') -ne $true) { continue }
+        $name = [string](Get-FCSProp $account 'name' '')
+        $bits = New-Object System.Collections.Generic.List[string]
+        $bits.Add('enabled')
+        if ((Get-FCSProp $account 'admin') -eq $true) { $bits.Add('administrator') }
+        else { $bits.Add('standard') }
+        $rows.Add([ordered]@{ type = 'account'; name = $name; detail = [string]::Join(', ', $bits.ToArray()) })
+    }
+    foreach ($row in (ConvertTo-FCSList (Get-FCSProp $History 'earlierComputers'))) {
+        $rows.Add([ordered]@{ type = 'earlierComputer'; name = [string](Get-FCSProp $row 'name' ''); detail = [string](Get-FCSProp $row 'source' '') })
+    }
+    foreach ($row in (ConvertTo-FCSList (Get-FCSProp $History 'earlierUsers'))) {
+        $rows.Add([ordered]@{ type = 'earlierUser'; name = [string](Get-FCSProp $row 'name' ''); detail = [string](Get-FCSProp $row 'source' '') })
+    }
+    foreach ($task in (Copy-FCSListItems $Tasks)) {
+        if ((Get-FCSProp $task 'verdict') -ne 'Worth a look') { continue }
+        $why = ''
+        foreach ($reason in (ConvertTo-FCSList (Get-FCSProp $task 'reasons'))) {
+            if ($why) { $why = $why + '; ' }
+            $why = $why + [string]$reason
+        }
+        $rows.Add([ordered]@{ type = 'task'; name = [string](Get-FCSProp $task 'name' ''); detail = $why })
+    }
+    Write-Output -NoEnumerate $rows
+}
+
+function Get-FCSReportConfirmations {
+    param($Assessment)
+    $existing = Get-FCSProp $Assessment 'confirmations'
+    if ($existing) {
+        Write-Output -NoEnumerate (ConvertTo-FCSList $existing)
+        return
+    }
+    $built = Get-FCSConfirmations -Accounts (Get-FCSProp (Get-FCSProp $Assessment 'accounts') 'Accounts') -History (Get-FCSProp $Assessment 'deviceHistory') -Tasks (Get-FCSProp (Get-FCSProp $Assessment 'scheduledTasks') 'Tasks')
+    Write-Output -NoEnumerate $built
+}
+
+function Get-FCSWalletAppCatalog {
+    return @(
+        @{ Name = 'Daedalus'; Pattern = '(?i)Daedalus' }
+        @{ Name = 'Neuron'; Pattern = '(?i)\bNeuron\b' }
+        @{ Name = 'Exodus'; Pattern = '(?i)Exodus' }
+        @{ Name = 'Electrum'; Pattern = '(?i)Electrum' }
+        @{ Name = 'Atomic'; Pattern = '(?i)Atomic Wallet' }
+        @{ Name = 'Ledger Live'; Pattern = '(?i)Ledger Live' }
+        @{ Name = 'Trezor Suite'; Pattern = '(?i)Trezor Suite' }
+        @{ Name = 'Sparrow'; Pattern = '(?i)Sparrow' }
+        @{ Name = 'Wasabi'; Pattern = '(?i)Wasabi' }
+        @{ Name = 'Bitcoin Core'; Pattern = '(?i)Bitcoin Core' }
+        @{ Name = 'Yoroi'; Pattern = '(?i)Yoroi' }
+        @{ Name = 'Lace'; Pattern = '(?i)\bLace\b' }
+    )
+}
+
+function Get-FCSWalletExtensionCatalog {
+    return @(
+        @{ Name = 'MetaMask'; Id = 'nkbihfbeogaeaoehlefnkodbefgpgknn' }
+        @{ Name = 'Phantom'; Id = 'bfnaelmomeimhlpmgjnjophhpkkoljpa' }
+        @{ Name = 'Coinbase Wallet'; Id = 'hnfanknocfeofbddgcijnmhnfnkdnaad' }
+        @{ Name = 'Yoroi'; Id = 'ffnbelfdoeiohenkjibnmadjiehjhajb' }
+        @{ Name = 'Lace'; Id = 'gafhhkghbfjjkeiendhlofajokpaflmk' }
+        @{ Name = 'Eternl'; Id = 'kmhcihpebfmpgmihbkipmjlmmioameka' }
+        @{ Name = 'Nami'; Id = 'lpfcbjknijpeeillifnkikgncikgfhdo' }
+        @{ Name = 'Trust Wallet'; Id = 'egjidjbpglichdcondbcbdnbeeppgdph' }
+        @{ Name = 'Rabby'; Id = 'acmacodkjbdgmoleebolmdjonilkdbch' }
+        @{ Name = 'OKX Wallet'; Id = 'mcohilncbfahbmgdjkbpemcciiolgcge' }
+    )
+}
+
+function Get-FCSWalletAppHits {
+    param($Products)
+    $found = New-Object System.Collections.Generic.List[object]
+    $seen = @{}
+    foreach ($product in (Copy-FCSListItems $Products)) {
+        $name = [string](Get-FCSProp $product 'Name' '')
+        if (-not $name) { continue }
+        foreach ($item in (Get-FCSWalletAppCatalog)) {
+            if ($seen.ContainsKey($item.Name)) { continue }
+            if ($name -match $item.Pattern) {
+                $seen[$item.Name] = $true
+                $found.Add([ordered]@{ name = $item.Name; version = [string](Get-FCSProp $product 'Version' ''); source = 'installed program' })
+            }
+        }
+    }
+    Write-Output -NoEnumerate $found
+}
+
+function Test-FCSWalletSecretName {
+    param([string]$Name)
+    if ([string]::IsNullOrWhiteSpace($Name)) { return $false }
+    $n = $Name.ToLower()
+    if ($n -eq 'wallet.dat') { return $true }
+    if ($n -like '*seed*') { return $true }
+    if ($n -like '*mnemonic*') { return $true }
+    if ($n -like '*recovery*phrase*') { return $true }
+    if ($n -like '*private*key*') { return $true }
+    if ($n -like 'utc--*') { return $true }
+    if ($n -like '*.wallet') { return $true }
+    return $false
+}
+
+function Get-FCSWalletSecretKind {
+    param([string]$Name)
+    $n = $Name.ToLower()
+    if ($n -eq 'wallet.dat') { return 'wallet file' }
+    if ($n -like 'utc--*') { return 'keystore' }
+    if ($n -like '*.wallet') { return 'wallet' }
+    if ($n -like '*seed*') { return 'seed' }
+    if ($n -like '*mnemonic*') { return 'mnemonic' }
+    if ($n -like '*recovery*phrase*') { return 'recovery phrase' }
+    if ($n -like '*private*key*') { return 'private key' }
+    return 'secret'
+}
+
+function Get-FCSWalletFindings {
+    param($Crypto)
+    $count = Get-FCSProp $Crypto 'secretFileCount'
+    if ($null -eq $count) { $count = (ConvertTo-FCSList (Get-FCSProp $Crypto 'secretFiles')).Count }
+    if ($null -ne $count -and "$count" -ne '' -and [int]$count -gt 0) {
+        Write-Output 'Possible wallet secret stored as a plain file: move to the hardware wallet / password manager or offline paper backup.'
+    }
+}
+
+function Get-FCSTaskReviewFindings {
+    param($Tasks)
+    foreach ($task in (Copy-FCSListItems $Tasks)) {
+        if ((Get-FCSProp $task 'verdict') -ne 'Worth a look') { continue }
+        $why = ''
+        foreach ($reason in (ConvertTo-FCSList (Get-FCSProp $task 'reasons'))) {
+            if ($why) { $why = $why + '; ' }
+            $why = $why + [string]$reason
+        }
+        Write-Output ("Task '" + [string](Get-FCSProp $task 'name' '') + "' is worth a look: " + $why + '.')
+    }
+}
+
+function Hide-FCSWalletSecretNames {
+    param($Assessment)
+    $crypto = Get-FCSProp $Assessment 'cryptoWallets'
+    if (-not ($crypto -is [System.Collections.IDictionary])) { return }
+    $files = ConvertTo-FCSList (Get-FCSProp $crypto 'secretFiles')
+    $hidden = New-Object System.Collections.Generic.List[object]
+    $i = 0
+    foreach ($file in $files) {
+        $i++
+        $hidden.Add([ordered]@{
+            path = ('WALLETFILE{0}' -f $i)
+            name = ('WALLETFILE{0}' -f $i)
+            kind = [string](Get-FCSProp $file 'kind' '')
+        })
+    }
+    $crypto['secretFiles'] = $hidden
+    $crypto['secretFileCount'] = $i
+    $crypto['namesHidden'] = $true
+}
+
+function Format-FCSExtraReportSections {
+    param($Assessment)
+    $lines = New-Object System.Collections.Generic.List[string]
+    $redacted = [bool](Get-FCSProp $Assessment 'redacted' $false)
+    $lines.Add('')
+    $lines.Add('------------------------------------------------------------')
+    $lines.Add('Device history')
+    $lines.Add('------------------------------------------------------------')
+    $history = Get-FCSProp $Assessment 'deviceHistory'
+    if (-not $history) { $lines.Add('This check did not return data. See the check log.') }
+    else {
+        $lines.Add('Original install: ' + [string](Get-FCSProp $history 'installDate' ''))
+        $lines.Add('Earlier install or upgrade dates:')
+        $anyDate = $false
+        foreach ($day in (ConvertTo-FCSList (Get-FCSProp $history 'earlierInstallDates'))) {
+            $anyDate = $true
+            $lines.Add('  ' + [string]$day)
+        }
+        if (-not $anyDate) { $lines.Add('  (none found)') }
+        $lines.Add('Earlier computer names:')
+        $anyC = $false
+        foreach ($row in (ConvertTo-FCSList (Get-FCSProp $history 'earlierComputers'))) {
+            $anyC = $true
+            $lines.Add('  ' + [string](Get-FCSProp $row 'name' '') + ' (' + [string](Get-FCSProp $row 'source' '') + ')')
+        }
+        if (-not $anyC) { $lines.Add('  (none)') }
+        $lines.Add('Earlier user names:')
+        $anyU = $false
+        foreach ($row in (ConvertTo-FCSList (Get-FCSProp $history 'earlierUsers'))) {
+            $anyU = $true
+            $lines.Add('  ' + [string](Get-FCSProp $row 'name' '') + ' (' + [string](Get-FCSProp $row 'source' '') + ')')
+        }
+        if (-not $anyU) { $lines.Add('  (none)') }
+    }
+    $lines.Add('')
+    $lines.Add('------------------------------------------------------------')
+    $lines.Add('Scheduled task review')
+    $lines.Add('------------------------------------------------------------')
+    $review = Get-FCSProp $Assessment 'scheduledTasks'
+    $tasks = ConvertTo-FCSList (Get-FCSProp $review 'Tasks')
+    if ($tasks.Count -eq 0) { $lines.Add('No tasks outside Microsoft Windows were listed.') }
+    foreach ($task in $tasks) {
+        $label = [string](Get-FCSProp $task 'label' '')
+        $line = [string](Get-FCSProp $task 'name' '') + ' | ' + [string](Get-FCSProp $task 'verdict' '')
+        if ($label) { $line = $line + ' | ' + $label }
+        $lines.Add($line)
+        $why = ''
+        foreach ($reason in (ConvertTo-FCSList (Get-FCSProp $task 'reasons'))) {
+            if ($why) { $why = $why + '; ' }
+            $why = $why + [string]$reason
+        }
+        if ($why) { $lines.Add('  Reasons: ' + $why) }
+        $lines.Add('  Run as: ' + [string](Get-FCSProp $task 'runAs' '') + '  Last run: ' + [string](Get-FCSProp $task 'lastRun' '') + '  Result: ' + [string](Get-FCSProp $task 'lastResult' ''))
+    }
+    $lines.Add('')
+    $lines.Add('------------------------------------------------------------')
+    $lines.Add('Please confirm with the client')
+    $lines.Add('------------------------------------------------------------')
+    $confirm = Get-FCSProp $Assessment 'confirmations'
+    if (-not $confirm) {
+        $confirm = Get-FCSConfirmations -Accounts (Get-FCSProp (Get-FCSProp $Assessment 'accounts') 'Accounts') -History $history -Tasks $tasks
+    }
+    $confirmRows = ConvertTo-FCSList $confirm
+    if ($confirmRows.Count -eq 0) { $lines.Add('(nothing to confirm)') }
+    foreach ($row in $confirmRows) {
+        $kind = [string](Get-FCSProp $row 'type' '')
+        $title = $kind
+        if ($kind -eq 'earlierComputer') { $title = 'Earlier computer' }
+        elseif ($kind -eq 'earlierUser') { $title = 'Earlier user' }
+        elseif ($kind -eq 'account') { $title = 'Account' }
+        elseif ($kind -eq 'task') { $title = 'Task' }
+        $lines.Add('[ ] Recognized  [ ] Not recognized  ' + $title + ': ' + [string](Get-FCSProp $row 'name' '') + ' | ' + [string](Get-FCSProp $row 'detail' ''))
+    }
+    $lines.Add('')
+    $lines.Add('------------------------------------------------------------')
+    $lines.Add('Crypto wallets')
+    $lines.Add('------------------------------------------------------------')
+    $lines.Add('No wallet file was opened or copied. Names were matched only.')
+    $crypto = Get-FCSProp $Assessment 'cryptoWallets'
+    $note = [string](Get-FCSProp $crypto 'clipboardNote' '')
+    if (-not $note) { $note = 'Clipboard-swap risk is covered by the scheduled task review and the startup review, which flag clipboard-related or random names running from AppData.' }
+    $lines.Add($note)
+    $apps = ConvertTo-FCSList (Get-FCSProp $crypto 'apps')
+    if ($apps.Count -eq 0) { $lines.Add('Wallet apps: none found.') }
+    foreach ($app in $apps) { $lines.Add('App: ' + [string](Get-FCSProp $app 'name' '') + ' ' + [string](Get-FCSProp $app 'version' '')) }
+    $exts = ConvertTo-FCSList (Get-FCSProp $crypto 'extensions')
+    if ($exts.Count -eq 0) { $lines.Add('Wallet extensions: none found.') }
+    foreach ($ext in $exts) {
+        $lines.Add('Extension: ' + [string](Get-FCSProp $ext 'name' '') + ' ' + [string](Get-FCSProp $ext 'version' '') + ' (' + [string](Get-FCSProp $ext 'browser' '') + ')')
+    }
+    $count = Get-FCSProp $crypto 'secretFileCount'
+    if ($null -eq $count) { $count = (ConvertTo-FCSList (Get-FCSProp $crypto 'secretFiles')).Count }
+    if ($redacted -or (Get-FCSProp $crypto 'namesHidden') -eq $true) {
+        $lines.Add('Possible wallet secret files: ' + [string]$count + '. Names are omitted from this copy.')
+    } else {
+        $lines.Add('Possible wallet secret files: ' + [string]$count)
+        foreach ($file in (ConvertTo-FCSList (Get-FCSProp $crypto 'secretFiles'))) {
+            $lines.Add('  ' + [string](Get-FCSProp $file 'path' '') + ' (' + [string](Get-FCSProp $file 'kind' '') + ')')
+        }
+    }
+    foreach ($flag in (ConvertTo-FCSList (Get-FCSProp $crypto 'clipboardFlags'))) {
+        $lines.Add('Clipboard-related item: ' + [string](Get-FCSProp $flag 'name' '') + ' | ' + [string](Get-FCSProp $flag 'location' ''))
+    }
+    foreach ($line in $lines) { Write-Output $line }
+}
+
+
 # --- JSON and text ----------------------------------------------------------
 
 function ConvertTo-FCSJsonLiteral {
@@ -2201,6 +2705,10 @@ function Get-FCSPublication {
         backup = Get-FCSProp $Assessment 'backup'
         softwareSupportAsOf = $script:FCSSoftwareSupportAsOf
         accounts = Get-FCSProp $Assessment 'accounts'
+        deviceHistory = Get-FCSProp $Assessment 'deviceHistory'
+        scheduledTasks = Get-FCSProp $Assessment 'scheduledTasks'
+        confirmations = (Get-FCSReportConfirmations $Assessment)
+        cryptoWallets = Get-FCSProp $Assessment 'cryptoWallets'
     }
     return $pub
 }
@@ -2285,7 +2793,7 @@ function Format-FCSTextReport {
         $lines.Add('Other names are placeholders such as USER1, PC1, CLIENT1, and CONTACT1.')
         $lines.Add('Local account names are kept. Sign-in source addresses and other computer names are placeholders.')
     }
-    $lines.Add('Collected: Windows version and support date, pending updates, installed programs, password managers, antivirus, firewall, BitLocker, backup, local administrators, accounts and sign-ins, screen lock, remote-access tools, SMBv1, Remote Desktop, Secure Boot, TPM, and startup programs.')
+    $lines.Add('Collected: Windows version and support date, pending updates, installed programs, password managers, antivirus, firewall, BitLocker, backup, local administrators, accounts and sign-ins, device history, scheduled tasks, crypto wallets, screen lock, remote-access tools, SMBv1, Remote Desktop, Secure Boot, TPM, and startup programs.')
     $lines.Add('Support table date: ' + $script:FCSSupportTableAsOf + '. Network queries: ' + $(if ((Get-FCSProp $Assessment 'noNetwork') -eq $false) { 'on' } else { 'off (default)' }) + '.')
     $section = {
         param($title)
@@ -2548,6 +3056,7 @@ function Format-FCSTextReport {
         $lines.Add('  ' + [string](Get-FCSProp $profile 'path' '') + ' temporary=' + [string](Get-FCSProp $profile 'temporary' '') + ' orphan=' + [string](Get-FCSProp $profile 'orphan' ''))
     }
     if ($profileCount -eq 0) { $lines.Add('  (none)') }
+    foreach ($line in (Format-FCSExtraReportSections $Assessment)) { $lines.Add($line) }
     $lines.Add('')
     $lines.Add('Folsom Cyber Shield. This report stayed on this PC.')
     $lines.Add('Support tables were copied on ' + $script:FCSSupportTableAsOf + ' and need a periodic update.')
@@ -2571,6 +3080,7 @@ function Export-FCSReportContent {
         $label = [string](Get-FCSProp (Get-FCSProp $Assessment 'intake') 'DeviceLabel' '')
         $source = Update-FCSRedactedValue -Value $Assessment -Map $map -DeviceLabel $label
         $source['redacted'] = $true
+        Hide-FCSWalletSecretNames $source
     }
     $pub = Get-FCSPublication $source
     return [pscustomobject]@{
@@ -3325,14 +3835,240 @@ function Get-FCSStartupPrograms {
             $tasks.Add([ordered]@{ Name = $taskName; Command = $cmd; Sid = $sid })
         }
     } catch { }
-    return [ordered]@{
+    $startupResult = [ordered]@{
         RunKeys = $runKeys
         StartupFolder = $folderItems
         LogonTasks = $tasks
         PerUserTasks = $perUser
         ConsoleResult = ('{0} Run entries, {1} Startup folder items, {2} sign-in tasks.' -f $runKeys.Count, $folderItems.Count, $tasks.Count)
     }
+    $script:FCSStartupSnapshot = $startupResult
+    return $startupResult
 }
+
+
+function Get-FCSScheduledTaskReview {
+    $accountSids = @{}
+    try {
+        foreach ($user in @(Get-LocalUser -ErrorAction Stop)) {
+            $accountSids[[string]$user.SID] = $true
+        }
+    } catch { }
+    $tasks = New-Object System.Collections.Generic.List[object]
+    try {
+        foreach ($task in @(Get-ScheduledTask -ErrorAction Stop)) {
+            $taskPath = [string]$task.TaskPath
+            if ($taskPath -like '\Microsoft\Windows\*') { continue }
+            if ($tasks.Count -ge 400) { break }
+            $clues = New-Object System.Collections.Generic.List[string]
+            $author = [string]$task.Author
+            if ($author) { $clues.Add($author) }
+            $runAs = ''
+            $sid = ''
+            if ($task.Principal) {
+                $runAs = [string]$task.Principal.UserId
+                if ($runAs) { $clues.Add($runAs) }
+            }
+            $actions = New-Object System.Collections.Generic.List[object]
+            foreach ($action in @($task.Actions)) {
+                if (-not $action) { continue }
+                $exe = [string]$action.Execute
+                $args = [string]$action.Arguments
+                $exists = $false
+                if ($exe -and (Test-Path -LiteralPath $exe)) { $exists = $true }
+                $status = ''
+                $signer = ''
+                if ($exists) {
+                    try {
+                        $sig = Get-AuthenticodeSignature -LiteralPath $exe -ErrorAction Stop
+                        $status = [string]$sig.Status
+                        if ($sig.SignerCertificate) { $signer = [string]$sig.SignerCertificate.Subject }
+                    } catch { $status = 'Error' }
+                }
+                $actions.Add([ordered]@{ exe = $exe; arguments = $args; exists = $exists; signatureStatus = $status; signer = $signer })
+            }
+            $triggers = New-Object System.Collections.Generic.List[string]
+            foreach ($trigger in @($task.Triggers)) {
+                if (-not $trigger) { continue }
+                $text = ''
+                if ($trigger.CimClass) { $text = [string]$trigger.CimClass.CimClassName }
+                $userId = ''
+                try { $userId = [string]$trigger.UserId } catch { }
+                if ($userId) {
+                    $text = $text + ' ' + $userId
+                    $clues.Add($userId)
+                }
+                if ($text) { $triggers.Add($text.Trim()) }
+            }
+            $lastRun = $null
+            $lastResult = $null
+            try {
+                $info = Get-ScheduledTaskInfo -InputObject $task -ErrorAction Stop
+                $lastRun = ConvertTo-FCSIso $info.LastRunTime
+                $lastResult = $info.LastTaskResult
+            } catch { }
+            $record = [ordered]@{
+                name = [string]$task.TaskName
+                path = $taskPath
+                state = [string]$task.State
+                author = $author
+                runAs = $runAs
+                sid = $sid
+                actions = $actions
+                triggers = $triggers
+                clues = $clues
+                lastRun = $lastRun
+                lastResult = $lastResult
+            }
+            if ($runAs -match '(?i)^S-1-5-21-') { $record.sid = $runAs }
+            $sidFromName = Get-FCSTaskAccountSid ($record.name + ' ' + $taskPath + ' ' + $runAs)
+            if ($sidFromName) { $record.sid = $sidFromName }
+            $verdict = Get-FCSTaskVerdict -Task $record -AccountSids $accountSids
+            $record['verdict'] = [string]$verdict.verdict
+            $record['reasons'] = $verdict.reasons
+            $record['label'] = [string]$verdict.label
+            $tasks.Add($record)
+        }
+    } catch { }
+    $script:FCSReviewedTasks = $tasks
+    $worth = 0
+    foreach ($row in $tasks) { if ($row.verdict -eq 'Worth a look') { $worth++ } }
+    return [ordered]@{
+        Tasks = $tasks
+        ConsoleResult = ($tasks.Count.ToString() + ' tasks outside Microsoft Windows, ' + $worth.ToString() + ' worth a look.')
+    }
+}
+
+function Get-FCSDeviceHistory {
+    $install = $null
+    try {
+        $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+        $install = ConvertTo-FCSIso $os.InstallDate
+    } catch { }
+    $keyNames = New-Object System.Collections.Generic.List[string]
+    try {
+        foreach ($key in @(Get-ChildItem -LiteralPath 'HKLM:\SYSTEM\Setup' -ErrorAction Stop)) {
+            if ($key.PSChildName -like 'Source OS*') { $keyNames.Add([string]$key.PSChildName) }
+        }
+    } catch { }
+    $dates = Get-FCSSourceOsDates -KeyNames @($keyNames.ToArray())
+    $clues = New-Object System.Collections.Generic.List[object]
+    foreach ($task in (Copy-FCSListItems $script:FCSReviewedTasks)) {
+        foreach ($clueText in (ConvertTo-FCSList (Get-FCSProp $task 'clues'))) {
+            foreach ($clue in (Get-FCSHistoryClues -Text ([string]$clueText) -Source 'scheduled task')) {
+                $clues.Add($clue)
+            }
+        }
+    }
+    try {
+        $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 6011 } -MaxEvents 30 -ErrorAction Stop)
+        foreach ($event in $events) {
+            foreach ($clue in (Get-FCSHistoryClues -Text ([string]$event.Message) -Source 'System log 6011')) {
+                $clues.Add($clue)
+            }
+        }
+    } catch { }
+    $users = New-Object System.Collections.Generic.List[string]
+    try {
+        foreach ($user in @(Get-LocalUser -ErrorAction Stop)) { $users.Add([string]$user.Name) }
+    } catch { }
+    $history = Merge-FCSDeviceHistory -Clues $clues -CurrentComputer ([string]$env:COMPUTERNAME) -CurrentUsers $users -InstallDate $install -EarlierDates $dates
+    $console = 'Install date was read.'
+    if ($history.earlierComputers.Count -gt 0 -or $history.earlierUsers.Count -gt 0) {
+        $console = 'Earlier computer or account names were found.'
+    }
+    $history['ConsoleResult'] = $console
+    return $history
+}
+
+function Get-FCSManifestValue {
+    param([string]$Path, [string]$Field)
+    $raw = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop
+    $pattern = '"' + $Field + '"\s*:\s*"([^"\\]*)"'
+    if ($raw -match $pattern) { return $Matches[1] }
+    return ''
+}
+
+function Get-FCSCryptoWallets {
+    $products = $null
+    try { $products = Get-FCSProp (Get-FCSInstalledSoftware) 'Products' } catch { }
+    $apps = Get-FCSWalletAppHits -Products $products
+    $extensions = New-Object System.Collections.Generic.List[object]
+    $catalog = @{}
+    foreach ($item in (Get-FCSWalletExtensionCatalog)) { $catalog[$item.Id] = $item.Name }
+    $roots = @(
+        @{ Browser = 'Chrome'; Root = (Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data') }
+        @{ Browser = 'Edge'; Root = (Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data') }
+        @{ Browser = 'Brave'; Root = (Join-Path $env:LOCALAPPDATA 'BraveSoftware\Brave-Browser\User Data') }
+    )
+    foreach ($root in $roots) {
+        if (-not $root.Root -or -not (Test-Path -LiteralPath $root.Root)) { continue }
+        $profiles = @(Get-ChildItem -LiteralPath $root.Root -Directory -ErrorAction SilentlyContinue)
+        foreach ($profile in $profiles) {
+            $extRoot = Join-Path $profile.FullName 'Extensions'
+            if (-not (Test-Path -LiteralPath $extRoot)) { continue }
+            foreach ($idDir in @(Get-ChildItem -LiteralPath $extRoot -Directory -ErrorAction SilentlyContinue)) {
+                if (-not $catalog.ContainsKey($idDir.Name)) { continue }
+                $version = ''
+                $manifestName = ''
+                $verDir = @(Get-ChildItem -LiteralPath $idDir.FullName -Directory -ErrorAction SilentlyContinue) | Select-Object -First 1
+                if ($verDir) {
+                    $manifest = Join-Path $verDir.FullName 'manifest.json'
+                    if (Test-Path -LiteralPath $manifest) {
+                        try {
+                            $version = Get-FCSManifestValue -Path $manifest -Field 'version'
+                            $manifestName = Get-FCSManifestValue -Path $manifest -Field 'name'
+                        } catch { }
+                    }
+                }
+                $shown = $catalog[$idDir.Name]
+                if ($manifestName -and $manifestName -notlike '__MSG_*') { $shown = $manifestName }
+                $extensions.Add([ordered]@{ browser = $root.Browser; profile = $profile.Name; id = $idDir.Name; name = $shown; version = $version })
+            }
+        }
+    }
+    $secrets = New-Object System.Collections.Generic.List[object]
+    $seenFiles = @{}
+    $home = [string]$env:USERPROFILE
+    $scanRoots = New-Object System.Collections.Generic.List[string]
+    foreach ($leaf in @('Desktop','Documents','Downloads','OneDrive')) {
+        if ($home) { $scanRoots.Add((Join-Path $home $leaf)) }
+    }
+    $oneDrive = Join-Path $env:LOCALAPPDATA 'Microsoft\OneDrive'
+    if ($oneDrive) { $scanRoots.Add($oneDrive) }
+    foreach ($scan in $scanRoots) {
+        if (-not (Test-Path -LiteralPath $scan)) { continue }
+        foreach ($file in @(Get-ChildItem -LiteralPath $scan -Force -File -Depth 1 -ErrorAction SilentlyContinue)) {
+            if (-not (Test-FCSWalletSecretName $file.Name)) { continue }
+            $key = $file.FullName.ToLower()
+            if ($seenFiles.ContainsKey($key)) { continue }
+            $seenFiles[$key] = $true
+            $secrets.Add([ordered]@{ path = $file.FullName; name = $file.Name; kind = (Get-FCSWalletSecretKind $file.Name) })
+        }
+    }
+    $flags = New-Object System.Collections.Generic.List[object]
+    $startup = $script:FCSStartupSnapshot
+    foreach ($run in (ConvertTo-FCSList (Get-FCSProp $startup 'RunKeys'))) {
+        $blob = [string](Get-FCSProp $run 'Name' '') + ' ' + [string](Get-FCSProp $run 'Command' '')
+        $writable = Test-FCSUserWritablePath ([string](Get-FCSProp $run 'Command' ''))
+        $random = Test-FCSRandomTaskName ([string](Get-FCSProp $run 'Name' ''))
+        if ((Test-FCSClipboardHint $blob) -or ($random -and $writable)) {
+            $flags.Add([ordered]@{ name = [string](Get-FCSProp $run 'Name' ''); location = 'startup'; reason = 'clipboard or random name from a user-writable path' })
+        }
+    }
+    $console = ($apps.Count.ToString() + ' wallet apps, ' + $extensions.Count.ToString() + ' extensions, ' + $secrets.Count.ToString() + ' secret file names')
+    return [ordered]@{
+        apps = $apps
+        extensions = $extensions
+        secretFiles = $secrets
+        secretFileCount = $secrets.Count
+        filesOpened = $false
+        clipboardNote = 'Clipboard-swap risk is covered by the scheduled task review and the startup review, which flag clipboard-related or random names running from AppData.'
+        clipboardFlags = $flags
+        ConsoleResult = $console
+    }
+}
+
 
 function Complete-FCSRun {
     param([int]$Code)
@@ -3419,6 +4155,9 @@ function Invoke-FCSAssessment {
         @{ Name = 'Secure Boot'; About = 'Whether the PC boots with Secure Boot.'; RequiresAdmin = $true; AdminMessage = 'Secure Boot status needs an administrator window.'; Script = { Get-FCSSecureBoot } }
         @{ Name = 'TPM'; About = 'Whether a Trusted Platform Module is present and ready.'; RequiresAdmin = $true; AdminMessage = 'TPM status needs an administrator window.'; Script = { Get-FCSTpm } }
         @{ Name = 'Startup programs'; About = 'Run keys, Startup folder items, and scheduled tasks that run at sign-in. Listed only.'; Script = { Get-FCSStartupPrograms } }
+        @{ Name = 'Scheduled task review'; About = 'Tasks outside Microsoft Windows, with a verdict for each. Signatures are read only.'; Script = { Get-FCSScheduledTaskReview } }
+        @{ Name = 'Device history'; About = 'Install date, earlier upgrade dates, and earlier computer or account names.'; Script = { Get-FCSDeviceHistory } }
+        @{ Name = 'Crypto wallets'; About = 'Wallet apps and extensions by name. Secret files are matched by file name only and are not opened.'; Script = { Get-FCSCryptoWallets } }
     )
     $ran = Invoke-FCSCheckList -Checks $checks -IsAdmin $admin
     $byName = $ran.Results
@@ -3472,7 +4211,11 @@ function Invoke-FCSAssessment {
         passwordManagers = $byName['Password managers']
         backup = $byName['Backup']
         accounts = $byName['Accounts and sign-ins']
+        scheduledTasks = $byName['Scheduled task review']
+        deviceHistory = $byName['Device history']
+        cryptoWallets = $byName['Crypto wallets']
     }
+    $assessment.confirmations = Get-FCSReportConfirmations $assessment
     $assessment.findings = @(Get-FCSFindings $assessment)
 
     $clientFolder = Get-FCSSafeClientFolder $intake.ClientName

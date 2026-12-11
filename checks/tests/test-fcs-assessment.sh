@@ -189,6 +189,20 @@ export FCS_DOMAIN=''
 kept=$(printf '%s\n' 'jordan on OTHER-MAC from 203.0.113.9 path /Users/jordan' | fcs_redact)
 printf '%s\n' "$kept" | grep -q 'jordan' && printf '%s\n' "$kept" | grep -q '/Users/jordan' && printf '%s\n' "$kept" | grep -q 'WORKSTATION1' && ! printf '%s\n' "$kept" | grep -q 'OTHER-MAC' && ! printf '%s\n' "$kept" | grep -q '203.0.113.9' && ok 'account name kept, source redacted' || bad "preserve line: $kept"
 
+printf '%s\n' 'device history, tasks, and wallets'
+hist=$(fcs_history_finding 'DESKTOP-RGNHQSD' 'NICKSLAPTOP' 'Darrin DeYoung' 'nickm')
+printf '%s\n' "$hist" | grep -q 'another name/account' && ok 'history finding' || bad "history finding: $hist"
+same=$(fcs_history_finding 'NICKSLAPTOP' 'NICKSLAPTOP' 'nickm' 'nickm')
+[ -z "$same" ] && ok 'no history finding for the current names' || bad "unexpected history: $same"
+good=$(fcs_task_verdict 'GoogleUpdate' '/Applications/Google/GoogleUpdater.app' 1 'Google LLC' 1 '' 0 0)
+printf '%s\n' "$good" | grep -q 'updater - keep' && ok 'signed updater kept' || bad "updater: $good"
+badv=$(fcs_task_verdict 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890' '/tmp/clipper' 0 '' 0 '' 1 1)
+printf '%s\n' "$badv" | grep -q 'Worth a look' && printf '%s\n' "$badv" | grep -q 'missing' && ok 'bad launch item' || bad "launch: $badv"
+sec=$(fcs_wallet_secret_name 'wallet.dat')
+[ "$sec" = yes ] && ok 'wallet.dat name' || bad 'wallet.dat name'
+plain=$(fcs_wallet_secret_name 'notes.txt')
+[ -z "$plain" ] && ok 'notes.txt is not a secret name' || bad 'notes.txt matched'
+
 printf '%s\n' 'unredacted folder uses the sanitized client name'
 tmp2=$(mktemp -d)
 cp "$SCRIPT" "$tmp2/fcs-assessment.sh"

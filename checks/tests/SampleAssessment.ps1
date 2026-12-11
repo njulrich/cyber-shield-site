@@ -190,7 +190,58 @@ function Get-FCSSampleAssessment {
                 )
             }
         }
+        deviceHistory = [ordered]@{
+            installDate = '2024-02-01T00:00:00'
+            earlierInstallDates = @('2023-11-02')
+            earlierComputers = @([ordered]@{ name = 'DESKTOP-RGNHQSD'; source = 'scheduled task' })
+            earlierUsers = @([ordered]@{ name = 'Darrin DeYoung'; source = 'scheduled task' })
+            currentComputer = 'HALE-OFFICE'
+        }
+        scheduledTasks = [ordered]@{
+            Tasks = @(
+                [ordered]@{
+                    name = 'GoogleUpdateTaskMachine'
+                    path = '\'
+                    state = 'Ready'
+                    author = 'Google LLC'
+                    runAs = 'Jordan'
+                    sid = 'S-1-5-21-1-2-3-1001'
+                    actions = @([ordered]@{ exe = 'C:\Program Files\Google\Update\GoogleUpdate.exe'; arguments = ''; exists = $true; signatureStatus = 'Valid'; signer = 'CN=Google LLC' })
+                    triggers = @('daily')
+                    lastRun = '2026-12-11T09:00:00'
+                    lastResult = 0
+                    verdict = 'Looks normal'
+                    reasons = @()
+                    label = 'updater - keep'
+                }
+                [ordered]@{
+                    name = 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890'
+                    path = '\'
+                    state = 'Ready'
+                    author = 'DESKTOP-RGNHQSD\Darrin DeYoung'
+                    runAs = 'DESKTOP-RGNHQSD\Darrin DeYoung'
+                    sid = 'S-1-5-21-9-9-9-1002'
+                    actions = @([ordered]@{ exe = 'C:\Users\Darrin DeYoung\AppData\Roaming\clipper.exe'; arguments = ''; exists = $false; signatureStatus = ''; signer = '' })
+                    triggers = @('At log on of DESKTOP-RGNHQSD\Darrin DeYoung')
+                    lastRun = '2025-04-26T08:00:00'
+                    lastResult = 0
+                    verdict = 'Worth a look'
+                    reasons = @('Task name is only a GUID or random', 'Target program is missing', 'Task is for an account that is not on this PC')
+                    label = ''
+                }
+            )
+        }
+        cryptoWallets = [ordered]@{
+            apps = @([ordered]@{ name = 'Exodus'; version = '25.1.0'; source = 'installed program' })
+            extensions = @([ordered]@{ browser = 'Chrome'; profile = 'Default'; id = 'nkbihfbeogaeaoehlefnkodbefgpgknn'; name = 'MetaMask'; version = '12.0.0' })
+            secretFiles = @([ordered]@{ path = 'C:\Users\Jordan\Desktop\wallet.dat'; name = 'wallet.dat'; kind = 'wallet file' })
+            secretFileCount = 1
+            filesOpened = $false
+            clipboardNote = 'Clipboard-swap risk is covered by the scheduled task review and the startup review, which flag clipboard-related or random names running from AppData.'
+            clipboardFlags = @()
+        }
     }
+    $assessment.confirmations = Get-FCSReportConfirmations $assessment
     $assessment.findings = @(Get-FCSFindings $assessment)
     return $assessment
 }

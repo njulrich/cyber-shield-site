@@ -273,7 +273,16 @@ Describe 'published sample report' {
             }
             $blob | Should -Not -Match 'compromised'
             $blob | Should -Not -Match 'hacked'
+            $blob | Should -Not -Match 'wallet\.dat'
         }
+        $open.Text | Should -Match 'wallet\.dat'
+        $open.Text | Should -Match 'Please confirm with the client'
+        $open.Text | Should -Match 'DESKTOP-RGNHQSD'
+        $open.Text | Should -Match 'No wallet file was opened or copied'
+        $shut.Text | Should -Match 'Names are omitted from this copy'
+        $shut.Json | Should -Match 'WALLETFILE1'
+        $shut.Json | Should -Match '"secretFileCount": 1'
+        $shut.Json | Should -Match '"filesOpened": false'
         $shut.Text | Should -Match 'Jordan'
         $shut.Json | Should -Match 'Jordan'
         $shut.Text | Should -Match 'Looks normal'
@@ -678,5 +687,73 @@ Describe 'real PC fixes' {
         $text | Should -Not -Match 'Google Chrome'
         $text | Should -Not -Match 'Microsoft Edge'
         $text | Should -Not -Match 'Zoom installed'
+    }
+}
+
+Describe 'device history, task review, and wallets' {
+    It 'finds an earlier computer and user from a task principal' {
+        $clues = Get-FCSHistoryClues -Text 'At log on of DESKTOP-RGNHQSD\Darrin DeYoung' -Source 'scheduled task'
+        $more = Get-FCSHistoryClues -Text 'The name changed from OLD-PC to NICKSLAPTOP.' -Source 'System log 6011'
+        $all = New-Object System.Collections.Generic.List[object]
+        foreach ($clue in $clues) { $all.Add($clue) }
+        foreach ($clue in $more) { $all.Add($clue) }
+        $history = Merge-FCSDeviceHistory -Clues $all -CurrentComputer 'NICKSLAPTOP' -CurrentUsers @('nickm') -InstallDate '2024-01-01' -EarlierDates @('2023-11-02')
+        @($history.earlierComputers | ForEach-Object { $_.name }) | Should -Contain 'DESKTOP-RGNHQSD'
+        @($history.earlierUsers | ForEach-Object { $_.name }) | Should -Contain 'Darrin DeYoung'
+        @(Get-FCSDeviceHistoryFindings $history) | Should -Contain 'This PC was set up before under another name/account; confirm with the client.'
+        $dates = Get-FCSSourceOsDates -KeyNames @('Source OS (Updated on 2025-04-26)')
+        $dates.Contains('2025-04-26') | Should -Be $true
+    }
+
+    It 'keeps a signed vendor updater and flags a removed-account task' {
+        $sids = @{ 'S-1-5-21-1-1001' = $true }
+        $good = Get-FCSTaskVerdict -Task ([ordered]@{
+            name = 'GoogleUpdateTaskMachine'
+            runAs = 'SYSTEM'
+            sid = 'S-1-5-18'
+            exe = 'C:\Program Files\Google\Update\GoogleUpdate.exe'
+            exists = $true
+            signatureStatus = 'Valid'
+            signer = 'CN=Google LLC'
+        }) -AccountSids $sids
+        $good.verdict | Should -Be 'Looks normal'
+        $good.label | Should -Be 'updater - keep'
+        $bad = Get-FCSTaskVerdict -Task ([ordered]@{
+            name = 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890'
+            runAs = 'DESKTOP-RGNHQSD\Darrin DeYoung'
+            sid = 'S-1-5-21-9-1002'
+            exe = 'C:\Users\Darrin DeYoung\AppData\Roaming\clipper.exe'
+            arguments = ''
+            exists = $false
+            signatureStatus = ''
+            signer = ''
+        }) -AccountSids $sids
+        $bad.verdict | Should -Be 'Worth a look'
+        $bad.reasons | Should -Contain 'Task name is only a GUID or random'
+        $bad.reasons | Should -Contain 'Target program is missing'
+        $bad.reasons | Should -Contain 'Task is for an account that is not on this PC'
+        $bad.reasons | Should -Contain 'Clipboard-related name or command running from a user-writable path'
+        $encoded = Get-FCSTaskVerdict -Task ([ordered]@{
+            name = 'Quiet task'
+            exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+            arguments = '-enc AAA'
+            exists = $true
+            signatureStatus = 'Valid'
+            signer = 'CN=Microsoft Corporation'
+        }) -AccountSids $sids
+        $encoded.verdict | Should -Be 'Worth a look'
+        $encoded.reasons | Should -Contain 'Runs a script host with encoded or download-style arguments'
+    }
+
+    It 'matches wallet secret names and does not open them' {
+        Test-FCSWalletSecretName 'wallet.dat' | Should -Be $true
+        Test-FCSWalletSecretName 'my seed phrase.txt' | Should -Be $true
+        Test-FCSWalletSecretName 'UTC--2024-01-01' | Should -Be $true
+        Test-FCSWalletSecretName 'notes.txt' | Should -Be $false
+        $hits = Get-FCSWalletAppHits -Products @([ordered]@{ Name = 'Exodus'; Version = '25.1.0' })
+        $hits[0].name | Should -Be 'Exodus'
+        $lines = @(Get-FCSWalletFindings ([ordered]@{ secretFileCount = 1 }))
+        $lines[0] | Should -Match 'Possible wallet secret stored as a plain file'
+        $lines[0] | Should -Not -Match 'wallet.dat'
     }
 }

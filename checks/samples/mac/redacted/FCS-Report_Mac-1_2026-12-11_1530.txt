@@ -152,4 +152,10 @@ Internet Sharing: Enabled = 0
 AirDrop DiscoverableMode: Everyone
 Bluetooth Sharing: no Bluetooth File Exchange process
 
+------------------------------------------------------------
+Crypto wallets
+------------------------------------------------------------
+No wallet file was opened or copied. Names were matched only.
+Possible wallet secret files: 1. Names are omitted from this copy.
+
 Folsom Cyber Shield. This report stayed on this Mac.
