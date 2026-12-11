@@ -49,6 +49,7 @@ public static class ScriptPlans
             "-DeviceUser", answers.DeviceUser,
             "-Location", answers.Location,
             "-Authorized", "Y",
+            "-NoNetwork:$true",
             "-Concern", answers.Concern,
             "-Technician", answers.Technician
         };

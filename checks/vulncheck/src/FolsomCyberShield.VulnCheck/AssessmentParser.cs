@@ -52,16 +52,16 @@ public static class AssessmentParser
             picture.Serials.Add(board);
             AddIdentity(picture, board);
         }
-        if (os.TryGetProperty("Adapters", out var adapters) && adapters.ValueKind == JsonValueKind.Array)
+        if (os.TryGetProperty("Adapters", out var adapters))
         {
-            foreach (var adapter in adapters.EnumerateArray())
+            foreach (var adapter in Objects(adapters))
             {
                 AddIdentity(picture, ReadString(adapter, "Mac"));
-                if (adapter.TryGetProperty("IPs", out var ips) && ips.ValueKind == JsonValueKind.Array)
+                if (adapter.TryGetProperty("IPs", out var ips))
                 {
-                    foreach (var ip in ips.EnumerateArray())
+                    foreach (var ip in Strings(ips))
                     {
-                        AddIdentity(picture, ip.ValueKind == JsonValueKind.String ? ip.GetString() ?? "" : "");
+                        AddIdentity(picture, ip);
                     }
                 }
             }
@@ -96,9 +96,9 @@ public static class AssessmentParser
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var products = Obj(root, "software");
-        if (products.TryGetProperty("Products", out var list) && list.ValueKind == JsonValueKind.Array)
+        if (products.TryGetProperty("Products", out var list))
         {
-            foreach (var product in list.EnumerateArray())
+            foreach (var product in Objects(list))
             {
                 AddSoftware(picture, ReadString(product, "Name"), ReadString(product, "Version"), seen);
             }
@@ -144,9 +144,9 @@ public static class AssessmentParser
         }
 
         var firewall = Obj(root, "firewall");
-        if (firewall.TryGetProperty("Profiles", out var profiles) && profiles.ValueKind == JsonValueKind.Array)
+        if (firewall.TryGetProperty("Profiles", out var profiles))
         {
-            foreach (var profile in profiles.EnumerateArray())
+            foreach (var profile in Objects(profiles))
             {
                 var name = ReadString(profile, "Name");
                 if (ReadBool(profile, "Enabled") == false)
@@ -173,9 +173,9 @@ public static class AssessmentParser
                 "The encryption state could not be read without an administrator window.",
                 "Run the check again from an administrator PowerShell window. The script still does not turn BitLocker on."));
         }
-        if (bitlocker.TryGetProperty("Volumes", out var volumes) && volumes.ValueKind == JsonValueKind.Array)
+        if (bitlocker.TryGetProperty("Volumes", out var volumes))
         {
-            foreach (var volume in volumes.EnumerateArray())
+            foreach (var volume in Objects(volumes))
             {
                 var mount = ReadString(volume, "Mount");
                 if (mount.Length == 0)
@@ -289,8 +289,9 @@ public static class AssessmentParser
         {
             return;
         }
-        var items = tools.ValueKind == JsonValueKind.Array ? tools.EnumerateArray().ToList() : tools.ValueKind == JsonValueKind.Object ? new List<JsonElement> { tools } : new List<JsonElement>();
-        foreach (var tool in items)
+        // One ordered dictionary can be a JSON object or a one-item array, depending on
+        // how Windows PowerShell 5.1 wrapped it. A list of key names is ignored.
+        foreach (var tool in Objects(tools))
         {
             var name = ReadString(tool, "Name");
             if (name.Length == 0)
@@ -350,9 +351,9 @@ public static class AssessmentParser
         }
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (root.TryGetProperty("apps", out var apps) && apps.ValueKind == JsonValueKind.Array)
+        if (root.TryGetProperty("apps", out var apps))
         {
-            foreach (var app in apps.EnumerateArray())
+            foreach (var app in Objects(apps))
             {
                 var name = ReadString(app, "name");
                 var appVersion = ReadString(app, "version");
@@ -494,6 +495,54 @@ public static class AssessmentParser
     private static JsonElement Obj(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) ? value : default;
 
+    /// <summary>
+    /// A collection of records is a JSON array, or one object when PowerShell emitted a single ordered dictionary without brackets.
+    /// String entries (a dictionary that was enumerated into its keys) are skipped.
+    /// </summary>
+    private static IEnumerable<JsonElement> Objects(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            yield return element;
+            yield break;
+        }
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            yield break;
+        }
+        foreach (var item in element.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object)
+            {
+                yield return item;
+            }
+        }
+    }
+
+    private static IEnumerable<string> Strings(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.String)
+        {
+            var text = element.GetString();
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                yield return text;
+            }
+            yield break;
+        }
+        if (element.ValueKind != JsonValueKind.Array)
+        {
+            yield break;
+        }
+        foreach (var item in element.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
+            {
+                yield return item.GetString()!;
+            }
+        }
+    }
+
     private static string ReadString(JsonElement element, string name)
     {
         if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value))
@@ -540,6 +589,19 @@ public static class AssessmentParser
     {
         if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value))
         {
+            return null;
+        }
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            var text = value.GetString()?.Trim().ToLowerInvariant();
+            if (text is "true" or "1" or "yes")
+            {
+                return true;
+            }
+            if (text is "false" or "0" or "no")
+            {
+                return false;
+            }
             return null;
         }
         return value.ValueKind switch

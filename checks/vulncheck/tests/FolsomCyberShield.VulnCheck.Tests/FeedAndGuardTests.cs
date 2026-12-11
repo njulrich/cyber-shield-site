@@ -210,7 +210,7 @@ public class GuardTests
         var windows = ScriptPlans.WindowsArguments("Invoke-FCSAssessment.ps1", answers, false);
         Assert.Contains("-NonInteractive", windows);
         Assert.Contains("-Authorized", windows);
-        Assert.DoesNotContain("-NoNetwork", windows);
+        Assert.Contains("-NoNetwork:$true", windows);
         Assert.DoesNotContain("--allow-network", windows);
         Assert.Equal("Y", windows[windows.ToList().IndexOf("-Authorized") + 1]);
         var mac = ScriptPlans.MacArguments("fcs-assessment.sh", answers, true);

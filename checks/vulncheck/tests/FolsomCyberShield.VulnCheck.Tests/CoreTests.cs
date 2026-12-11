@@ -253,6 +253,44 @@ public class IntakeAndRedactionTests
     };
 }
 
+public class ReportShapeTests
+{
+    [Fact]
+    public void One_record_is_read_as_an_object_or_as_an_array()
+    {
+        var windows = JsonNode.Parse(File.ReadAllText(RepoPaths.SampleAssessment("windows")))!.AsObject();
+        var asObject = AssessmentParser.Parse(windows.ToJsonString());
+        Assert.Contains(asObject.Config, row => row.Software.Contains("TeamViewer", StringComparison.Ordinal));
+        Assert.Contains(asObject.IdentityTokens, token => token == "192.168.1.42");
+
+        var wrapped = JsonNode.Parse(windows.ToJsonString())!.AsObject();
+        wrapped["remoteTools"] = new JsonArray(wrapped["remoteTools"]!.DeepClone());
+        wrapped["bitlocker"]!["Volumes"] = wrapped["bitlocker"]!["Volumes"]![0]!.DeepClone();
+        wrapped["firewall"]!["Profiles"] = wrapped["firewall"]!["Profiles"]![0]!.DeepClone();
+        wrapped["os"]!["Adapters"] = wrapped["os"]!["Adapters"]![0]!.DeepClone();
+        wrapped["os"]!["Adapters"]!["IPs"] = "192.168.1.42";
+        wrapped["software"]!["Products"] = wrapped["software"]!["Products"]![2]!.DeepClone();
+        wrapped["smb1"]!["Enabled"] = "true";
+        var single = AssessmentParser.Parse(wrapped.ToJsonString());
+        Assert.Contains(single.Config, row => row.Software.Contains("TeamViewer", StringComparison.Ordinal));
+        Assert.Contains(single.Config, row => row.Software == "BitLocker on C: (Off)");
+        Assert.Contains(single.Software, item => item.Software.StartsWith("Google Chrome ", StringComparison.Ordinal));
+        Assert.Contains(single.IdentityTokens, token => token == "192.168.1.42");
+        Assert.Contains(single.Config, row => row.Finding.Contains("SMBv1 is enabled", StringComparison.Ordinal));
+        Assert.DoesNotContain(single.Software, item => item.PlainName == "Java");
+
+        var keysOnly = JsonNode.Parse(windows.ToJsonString())!.AsObject();
+        keysOnly["remoteTools"] = new JsonArray("Key", "Name", "Version", "Installed", "Running");
+        var ignored = AssessmentParser.Parse(keysOnly.ToJsonString());
+        Assert.DoesNotContain(ignored.Config, row => row.Finding.StartsWith("Key ", StringComparison.Ordinal));
+
+        var mac = JsonNode.Parse(File.ReadAllText(RepoPaths.SampleAssessment("mac")))!.AsObject();
+        mac["apps"] = mac["apps"]![0]!.DeepClone();
+        var macPicture = AssessmentParser.Parse(mac.ToJsonString());
+        Assert.Contains(macPicture.Software, item => item.Software.StartsWith("Google Chrome ", StringComparison.Ordinal));
+    }
+}
+
 public class ComparisonTests
 {
     [Fact]
