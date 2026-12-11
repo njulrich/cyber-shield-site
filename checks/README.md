@@ -94,7 +94,7 @@ certutil -hashfile Invoke-FCSAssessment.ps1 SHA256
 The SHA256 value must be:
 
 ```text
-51e7cd1a4bf99b0b92c9db54ee1f2c3132839b7d303825f34fc4c07cd0c27d35
+eaad1e53a7257b04fa37275b022d6393334f60c9728934fe3c71baf2f94d8818
 ```
 
 That is the `windows/Invoke-FCSAssessment.ps1` line in `checks/SHA256SUMS`. If it does not match, do not run the file.

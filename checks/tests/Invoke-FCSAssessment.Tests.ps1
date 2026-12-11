@@ -324,6 +324,11 @@ Describe 'the script file stays read-only' {
             $code | Should -Not -Match $pattern
         }
         @($kept | Where-Object { $_ -match 'Out-File' }).Count | Should -Be 1
+        $code | Should -Not -Match '-NoNetwork:\[bool\]'
+        $code | Should -Not -Match '-Redact:\[bool\]'
+        $code | Should -Not -Match '@\(\$software\.Products\)'
+        $code | Should -Not -Match '@\(\$winget\.Packages\)'
+        $code | Should -Not -Match '@\(\$Value\.Keys\)'
     }
 
     It 'matches the published SHA256' {
@@ -335,12 +340,70 @@ Describe 'the script file stays read-only' {
     }
 }
 
+Describe 'PowerShell 5.1 list and banner binding' {
+    It 'copies a Generic.List stored on an ordered dictionary without @()' {
+        $list = New-Object System.Collections.Generic.List[object]
+        $list.Add([ordered]@{ Name = 'Java 8 Update 421'; Version = '8.0.4210.10'; Publisher = 'Oracle'; SystemComponent = $false })
+        $list.Add([ordered]@{ Name = 'TeamViewer'; Version = '15.58.4'; Publisher = 'TeamViewer'; SystemComponent = $false })
+        $software = [ordered]@{ Products = $list }
+        $packages = New-Object System.Collections.Generic.List[object]
+        $packages.Add([ordered]@{ Name = 'Zoom'; Version = '6.2.3'; Id = 'Zoom.Zoom' })
+        $winget = [ordered]@{ Packages = $packages }
+        { foreach ($p in @($software.Products)) { } } | Should -Throw
+        $installed = Get-FCSDictionaryList -Object $software -Name 'Products'
+        $fromWinget = Get-FCSDictionaryList -Object $winget -Name 'Packages'
+        $installed.Count | Should -Be 2
+        $fromWinget.Count | Should -Be 1
+        $fromWinget[0].Name | Should -Be 'Zoom'
+        $flags = Get-FCSSoftwareFlags -Products $installed
+        @($flags.Notable | ForEach-Object { $_.Key }) | Should -Contain 'Java'
+        $assessment = [ordered]@{
+            redacted = $false
+            sample = $false
+            noNetwork = $true
+            saveNote = ''
+            intake = [ordered]@{
+                ClientName = 'Hale Family Workshop'
+                ContactPerson = 'Jordan Hale'
+                ContactInfo = '916-555-0142'
+                DeviceLabel = 'PC-1'
+                DeviceUser = 'Sam Rivera'
+                Location = 'home'
+                Concern = 'Browser popups'
+                Technician = 'Nick Ulrich'
+                GeneratedText = '2026-12-11 15:30'
+            }
+            findings = @('Java installed.')
+            log = @([ordered]@{ Name = 'Installed software'; Status = 'ok'; Message = '' })
+            software = [ordered]@{ Products = $installed; Winget = $winget }
+            softwareFlags = $flags
+        }
+        $open = Export-FCSReportContent -Assessment $assessment -Redact:$false
+        $shut = Export-FCSReportContent -Assessment $assessment -Redact:$true
+        $open.Text | Should -Match 'Java 8 Update 421'
+        $open.Json | Should -Match 'Java 8 Update 421'
+        $shut.Text | Should -Match 'Device label: PC-1'
+        $shut.Text | Should -Not -Match 'Hale Family'
+        $shut.Json | Should -Match '"deviceLabel": "PC-1"'
+        $shut.Json | Should -Not -Match 'Hale Family'
+    }
+
+    It 'prints the banner without a cast-in-argument-mode binding error' {
+        $banner = Write-FCSBanner -NoNetwork $true -Redact $false *>&1 | Out-String
+        $banner | Should -Match 'This script is read-only'
+        $banner | Should -Not -Match 'Cannot convert value'
+    }
+}
+
 Describe 'running the script' {
     It 'exits before checks when authorization is N and writes nothing' {
         $before = Test-Path (Join-Path (Split-Path $script:WinScript -Parent) 'Reports')
         $output = & pwsh -NoProfile -File $script:WinScript -NonInteractive -Authorized N *>&1 | Out-String
         $LASTEXITCODE | Should -Be 2
+        $output | Should -Match 'This script is read-only'
         $output | Should -Match 'signed client authorization'
+        $output | Should -Not -Match 'Cannot convert value'
+        $output | Should -Not -Match 'Argument types do not match'
         $output | Should -Not -Match 'Step 1 of'
         $after = Test-Path (Join-Path (Split-Path $script:WinScript -Parent) 'Reports')
         $after | Should -Be $before

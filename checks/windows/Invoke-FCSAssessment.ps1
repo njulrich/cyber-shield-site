@@ -77,23 +77,56 @@ function Get-FCSProp {
     return $Default
 }
 
-function ConvertTo-FCSList {
-    # One dictionary must stay one item. @($dict) would enumerate its keys.
+function Copy-FCSListItems {
+    # Windows PowerShell 5.1 throws "Argument types do not match" on @($list)
+    # when $list is a Generic.List[object]. Read the raw value and walk
+    # GetEnumerator(). A dictionary is one item, not a list of its keys.
     param($Value)
     $list = New-Object System.Collections.Generic.List[object]
-    if ($null -eq $Value) { return $list }
+    if ($null -eq $Value) {
+        Write-Output -NoEnumerate $list
+        return
+    }
     if ($Value -is [string] -or $Value -is [System.Collections.IDictionary]) {
         $list.Add($Value)
-        return $list
+        Write-Output -NoEnumerate $list
+        return
     }
     if ($Value -is [System.Collections.IEnumerable]) {
-        foreach ($item in $Value) {
-            if ($null -ne $item) { $list.Add($item) }
+        $enumerator = $Value.GetEnumerator()
+        while ($enumerator.MoveNext()) {
+            if ($null -ne $enumerator.Current) { $list.Add($enumerator.Current) }
         }
-        return $list
+        Write-Output -NoEnumerate $list
+        return
     }
     $list.Add($Value)
-    return $list
+    Write-Output -NoEnumerate $list
+}
+
+function Get-FCSDictionaryKeys {
+    param($Dictionary)
+    $keys = New-Object System.Collections.Generic.List[object]
+    if ($null -ne $Dictionary) {
+        $enumerator = $Dictionary.Keys.GetEnumerator()
+        while ($enumerator.MoveNext()) { $keys.Add($enumerator.Current) }
+    }
+    Write-Output -NoEnumerate $keys
+}
+
+function Get-FCSDictionaryList {
+    # Indexer, not dot access, so a one-item list is not unwrapped.
+    param($Object, [string]$Name)
+    $value = $null
+    if ($Object -is [System.Collections.IDictionary] -and $Object.Contains($Name)) {
+        $value = $Object[$Name]
+    }
+    Write-Output -NoEnumerate (Copy-FCSListItems $value)
+}
+
+function ConvertTo-FCSList {
+    param($Value)
+    Write-Output -NoEnumerate (Copy-FCSListItems $Value)
 }
 
 function Test-FCSDeviceLabel {
@@ -652,7 +685,7 @@ function Update-FCSRedactedValue {
     if ($Value -is [datetime]) { return $Value }
     if ($Value -is [System.Collections.IDictionary]) {
         $copy = [ordered]@{}
-        foreach ($key in @($Value.Keys)) {
+        foreach ($key in (Get-FCSDictionaryKeys $Value)) {
             $copy[$key] = Update-FCSRedactedValue -Value $Value[$key] -Map $Map -DeviceLabel $DeviceLabel
         }
         return $copy
@@ -666,8 +699,9 @@ function Update-FCSRedactedValue {
     }
     if ($Value -is [System.Collections.IList]) {
         $copy = New-Object System.Collections.Generic.List[object]
-        foreach ($item in $Value) {
-            $copy.Add((Update-FCSRedactedValue -Value $item -Map $Map -DeviceLabel $DeviceLabel))
+        $enumerator = $Value.GetEnumerator()
+        while ($enumerator.MoveNext()) {
+            $copy.Add((Update-FCSRedactedValue -Value $enumerator.Current -Map $Map -DeviceLabel $DeviceLabel))
         }
         # Keep a one-item list a list. A bare return would unwrap it.
         return ,$copy
@@ -928,7 +962,7 @@ function Get-FCSSoftwareFlags {
     $seen = @{}
     $notable = New-Object System.Collections.Generic.List[object]
     $remote = New-Object System.Collections.Generic.List[object]
-    foreach ($product in @($Products)) {
+    foreach ($product in (Copy-FCSListItems $Products)) {
         $name = [string](Get-FCSProp $product 'Name' '')
         if (-not $name) { continue }
         $version = [string](Get-FCSProp $product 'Version' '')
@@ -1142,7 +1176,7 @@ function ConvertTo-FCSJsonValue {
     if ($Value -is [string]) { return (ConvertTo-FCSJsonLiteral $Value) }
     if ($Value -is [datetime]) { return (ConvertTo-FCSJsonLiteral $Value.ToString('yyyy-MM-ddTHH:mm:ss')) }
     if ($Value -is [System.Collections.IDictionary]) {
-        $keys = @($Value.Keys)
+        $keys = Get-FCSDictionaryKeys $Value
         if ($keys.Count -eq 0) { return '{}' }
         $parts = New-Object System.Collections.Generic.List[string]
         foreach ($key in $keys) {
@@ -1158,8 +1192,9 @@ function ConvertTo-FCSJsonValue {
     if ($Value -is [System.Collections.IList]) {
         if ($Value.Count -eq 0) { return '[]' }
         $parts = New-Object System.Collections.Generic.List[string]
-        foreach ($item in $Value) {
-            $parts.Add($padIn + (ConvertTo-FCSJsonValue -Value $item -Level ($Level + 1)))
+        $itemEnum = $Value.GetEnumerator()
+        while ($itemEnum.MoveNext()) {
+            $parts.Add($padIn + (ConvertTo-FCSJsonValue -Value $itemEnum.Current -Level ($Level + 1)))
         }
         return "[`n" + ([string]::Join(",`n", $parts.ToArray())) + "`n" + $pad + ']'
     }
@@ -1842,7 +1877,7 @@ function Get-FCSFirewall {
         Public = 'HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile'
     }
     $profiles = New-Object System.Collections.Generic.List[object]
-    foreach ($name in @($map.Keys)) {
+    foreach ($name in (Get-FCSDictionaryKeys $map)) {
         $value = Get-ItemProperty -Path $map[$name] -Name EnableFirewall -ErrorAction Stop
         $profiles.Add([ordered]@{ Name = [string]$name; Enabled = [bool]($value.EnableFirewall -eq 1); DefaultInbound = '' })
     }
@@ -1852,7 +1887,7 @@ function Get-FCSFirewall {
 function Get-FCSFirewallConsole {
     param($Profiles)
     $bits = New-Object System.Collections.Generic.List[string]
-    foreach ($p in @($Profiles)) {
+    foreach ($p in (Copy-FCSListItems $Profiles)) {
         $state = 'off'
         if ((Get-FCSProp $p 'Enabled') -eq $true) { $state = 'on' }
         $bits.Add(([string](Get-FCSProp $p 'Name' '') + ' ' + $state))
@@ -2153,7 +2188,8 @@ function Get-FCSStartupPrograms {
 }
 
 function Invoke-FCSAssessment {
-    Write-FCSBanner -NoNetwork:[bool]$NoNetwork -Redact:[bool]$Redact
+    # Do not write -Name:[bool]$var. Windows PowerShell 5.1 treats that as a string.
+    Write-FCSBanner -NoNetwork $NoNetwork -Redact ([bool]$Redact)
     Write-Host ''
     Write-Host 'Answer a few questions before any checks. Ctrl+C stops here.'
     Write-Host ''
@@ -2197,16 +2233,25 @@ function Invoke-FCSAssessment {
     $byName = $ran.Results
     $software = $byName['Installed software']
     $winget = $byName['winget']
+    # Products is a Generic.List stored on an ordered dictionary. @($list) throws
+    # "Argument types do not match" on Windows PowerShell 5.1. Read by key and
+    # walk GetEnumerator().
+    $swList = Get-FCSDictionaryList -Object $software -Name 'Products'
+    $pkgList = Get-FCSDictionaryList -Object $winget -Name 'Packages'
     $products = New-Object System.Collections.Generic.List[object]
-    if ($software -and $software.Products) {
-        foreach ($p in @($software.Products)) { $products.Add($p) }
+    $productEnum = $swList.GetEnumerator()
+    while ($productEnum.MoveNext()) { $products.Add($productEnum.Current) }
+    $packageEnum = $pkgList.GetEnumerator()
+    while ($packageEnum.MoveNext()) {
+        $p = $packageEnum.Current
+        $products.Add([ordered]@{
+            Name = [string](Get-FCSProp $p 'Name' '')
+            Version = [string](Get-FCSProp $p 'Version' '')
+            Publisher = 'winget'
+            SystemComponent = $false
+        })
     }
-    if ($winget -and $winget.Packages) {
-        foreach ($p in @($winget.Packages)) {
-            $products.Add([ordered]@{ Name = [string]$p.Name; Version = [string]$p.Version; Publisher = 'winget'; SystemComponent = $false })
-        }
-    }
-    $flags = Get-FCSSoftwareFlags -Products @($products.ToArray())
+    $flags = Get-FCSSoftwareFlags -Products $products.ToArray()
     $hits = @()
     if ($byName['Remote-access tools']) { $hits = $byName['Remote-access tools'].Hits }
     $remoteTools = Merge-FCSRemoteTools -Installed $flags.Remote -Hits $hits
@@ -2220,7 +2265,7 @@ function Invoke-FCSAssessment {
         log = $ran.Log
         os = $byName['Operating system']
         updates = $byName['Pending Windows updates']
-        software = [ordered]@{ Products = $(if ($software) { $software.Products } else { @() }); Winget = $winget }
+        software = [ordered]@{ Products = $swList; Winget = $winget }
         softwareFlags = $flags
         antivirus = $byName['Antivirus']
         firewall = $byName['Firewall']
@@ -2243,14 +2288,14 @@ function Invoke-FCSAssessment {
     }
     $desktop = [Environment]::GetFolderPath('Desktop')
     if ([string]::IsNullOrWhiteSpace($desktop)) { $desktop = Join-Path $env:USERPROFILE 'Desktop' }
-    $folder = Get-FCSOutputFolder -ScriptRoot $PSScriptRoot -ClientFolder $clientFolder -Day $intake.Day -Redact:([bool]$Redact) -Desktop $desktop
+    $folder = Get-FCSOutputFolder -ScriptRoot $PSScriptRoot -ClientFolder $clientFolder -Day $intake.Day -Redact ([bool]$Redact) -Desktop $desktop
     if (-not $folder.Path) {
         Write-Host $folder.Note
         return 2
     }
     if ($folder.FellBack) { Write-Host $folder.Note }
     $assessment.saveNote = [string]$folder.Note
-    $content = Export-FCSReportContent -Assessment $assessment -Redact:([bool]$Redact)
+    $content = Export-FCSReportContent -Assessment $assessment -Redact ([bool]$Redact)
     $paths = Get-FCSReportPaths -Folder $folder.Path -DeviceLabel $intake.DeviceLabel -Stamp $intake.Stamp
     Write-FCSReportFile -Path $paths.Text -Content $content.Text
     Write-FCSReportFile -Path $paths.Json -Content $content.Json
