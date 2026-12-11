@@ -1,0 +1,3 @@
+nvd-key.txt
+checks/vulncheck/**/bin/
+checks/vulncheck/**/obj/

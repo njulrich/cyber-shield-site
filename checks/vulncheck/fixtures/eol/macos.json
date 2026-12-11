@@ -1,0 +1,4 @@
+[
+  { "cycle": "15", "eol": false, "latest": "15.6.1" },
+  { "cycle": "14", "eol": false, "latest": "14.8" }
+]

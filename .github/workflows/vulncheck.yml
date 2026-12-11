@@ -1,0 +1,135 @@
+name: vulncheck
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - checks/vulncheck/**
+      - checks/windows/Invoke-FCSAssessment.ps1
+      - checks/mac/fcs-assessment.sh
+      - .github/workflows/vulncheck.yml
+  pull_request:
+    paths:
+      - checks/vulncheck/**
+      - checks/windows/Invoke-FCSAssessment.ps1
+      - checks/mac/fcs-assessment.sh
+      - .github/workflows/vulncheck.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Test
+        run: dotnet test checks/vulncheck/FolsomCyberShield.VulnCheck.sln -c Release
+
+  win-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish Windows
+        run: |
+          set -euo pipefail
+          dotnet publish checks/vulncheck/src/FolsomCyberShield.VulnCheck/FolsomCyberShield.VulnCheck.csproj \
+            -c Release -r win-x64 --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:EnableCompressionInSingleFile=true \
+            -p:DebugType=embedded \
+            -o "$RUNNER_TEMP/win-pub"
+          mkdir -p dist/Windows
+          cp "$RUNNER_TEMP/win-pub/fcs-vulncheck.exe" dist/Windows/fcs-vulncheck.exe
+          cp checks/windows/Invoke-FCSAssessment.ps1 dist/Windows/Invoke-FCSAssessment.ps1
+          (
+            cd dist/Windows
+            sha256sum fcs-vulncheck.exe Invoke-FCSAssessment.ps1 > SHA256SUMS
+          )
+          if find dist -name 'nvd-key.txt' | grep -q .; then
+            echo "Refusing to upload nvd-key.txt"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vulncheck-win-x64
+          path: dist/Windows
+          if-no-files-found: error
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish and ad-hoc sign Mac binaries
+        run: |
+          set -euo pipefail
+          publish() {
+            local rid="$1"
+            local name="$2"
+            dotnet publish checks/vulncheck/src/FolsomCyberShield.VulnCheck/FolsomCyberShield.VulnCheck.csproj \
+              -c Release -r "$rid" --self-contained true \
+              -p:PublishSingleFile=true \
+              -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:EnableCompressionInSingleFile=true \
+              -p:DebugType=embedded \
+              -o "$RUNNER_TEMP/$rid"
+            cp "$RUNNER_TEMP/$rid/fcs-vulncheck" "dist/Mac/$name"
+            # Ad-hoc signature. --force replaces the linker signature so verify is stable.
+            codesign -s - --force "dist/Mac/$name"
+            codesign --verify --verbose=2 "dist/Mac/$name"
+          }
+          mkdir -p dist/Mac
+          publish osx-arm64 fcs-vulncheck-osx-arm64
+          publish osx-x64 fcs-vulncheck-osx-x64
+          cp checks/mac/fcs-assessment.sh dist/Mac/fcs-assessment.sh
+          chmod +x dist/Mac/fcs-vulncheck-osx-arm64 dist/Mac/fcs-vulncheck-osx-x64 dist/Mac/fcs-assessment.sh
+          (
+            cd dist/Mac
+            shasum -a 256 fcs-vulncheck-osx-arm64 fcs-vulncheck-osx-x64 fcs-assessment.sh > SHA256SUMS
+          )
+          if find dist -name 'nvd-key.txt' | grep -q .; then
+            echo "Refusing to upload nvd-key.txt"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vulncheck-mac
+          path: dist/Mac
+          if-no-files-found: error
+
+  usb-layout:
+    needs: [test, win-x64, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vulncheck-*
+          path: parts
+          merge-multiple: false
+      - name: Assemble the stick layout
+        run: |
+          set -euo pipefail
+          mkdir -p stick/Windows stick/Mac stick/Reports
+          cp -a parts/vulncheck-win-x64/. stick/Windows/
+          cp -a parts/vulncheck-mac/. stick/Mac/
+          printf '%s\n' 'Vulnerability reports are written in this folder.' > stick/Reports/README.txt
+          if find stick -name 'nvd-key.txt' | grep -q .; then
+            echo "Refusing to upload nvd-key.txt"
+            exit 1
+          fi
+          (cd stick && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fcs-vulncheck-usb
+          path: stick
+          if-no-files-found: error
