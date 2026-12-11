@@ -1,0 +1,65 @@
+# Deploys this static site to GitHub Pages from main.
+# enablement: true asks configure-pages to create the Pages site if needed.
+# The Actions GITHUB_TOKEN cannot create a Pages site (it has no
+# administration:write). Enable Pages once in the repo settings
+# (Settings → Pages → Source: GitHub Actions). After that, this workflow
+# can deploy. See README.md.
+
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      # Publish only the public site. checks/ (and README, workflows, and
+      # anything else in the repo) must never be deployed.
+      - name: Assemble site
+        run: |
+          mkdir -p _site
+          cp index.html styles.css thanks.html robots.txt _site/
+          find . -maxdepth 1 -type f \
+            \( -name '*.svg' -o -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.webp' -o -name '*.gif' -o -name '*.ico' \) \
+            -exec cp {} _site/ \;
+          test -f _site/index.html
+          test -f _site/styles.css
+          test -f _site/thanks.html
+          test -f _site/robots.txt
+          test ! -e _site/checks
+          test ! -e _site/README.md
+          test ! -e _site/.github
+          echo "Pages artifact:"
+          find _site -type f | sort
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
