@@ -29,6 +29,9 @@ Windows (`checks/windows/Invoke-FCSAssessment.ps1`), on Windows PowerShell 5.1 o
 - Scheduled task review: every task outside `\Microsoft\Windows\`, with a verdict of `Looks normal` or `Worth a look`. A signed updater from Google, Microsoft, Brave, Adobe, Zoom, or Dell is labeled `updater - keep`.
 - Crypto wallets: installed wallet apps and browser extensions (name and version from `manifest.json` only). Files such as `wallet.dat` are matched by name in Desktop, Documents, Downloads, and OneDrive, two levels deep. Those files are not opened or copied. A redacted copy shows only the count and a `WALLETFILE` placeholder.
 - A "Please confirm with the client" checklist of every enabled account, every earlier computer or user, and every task that is worth a look. The same rows are `confirmations` in the JSON.
+- Security settings in `hardening.items`. Each item has `id`, `name`, `value`, `expected`, `status` (`Good`, `Worth a look`, or `Unknown`), and `why`. Only a short list is copied into Findings: UAC off, Defender tamper protection off, LSA RunAsPPL off, System Integrity Protection off, and Gatekeeper off. SMBv1 and Remote Desktop without NLA stay in the existing findings and are not repeated.
+- Browser extensions in `browserExtensions.extensions`. Each row has `browser`, `profile`, `id`, `name`, `version`, `enabled`, `fromStore`, `installType` (`normal`, `policy`, `sideloaded`, or `dev`), `permissions`, `hostPermissions`, `risk` (`Low`, `Worth a look`, or `High`), `reasons`, and `walletExtension`. Findings has one summary line for the high and worth-a-look counts.
+- An optional malware scan, off unless you pass `-MalwareScan` or `--malware-scan`. It runs Loki-RS from the USB `Tools` folder if that file is already there. It does not download the scanner. See `checks/Tools/README.md`. Results are `malwareScan`: `ran`, `tool`, `toolVersion`, `rulesVersion`, `scannedPaths`, `durationSec`, `hits` (`path`, `rule`, `score`, `level`), and `error`.
 
 Mac (`checks/mac/fcs-assessment.sh`), on the Mac's own bash or zsh. Nothing is installed.
 
@@ -124,7 +127,7 @@ certutil -hashfile Invoke-FCSAssessment.ps1 SHA256
 The SHA256 value must be:
 
 ```text
-7bf6561cd3f8e05523c0f4ce99934f2ff38371dd368203b17687907c5cbe9b25
+939d84700dc7f00a8f500c9dfd5f5bd61c34dc52d7b38e8f4464cc0a0119b759
 ```
 
 That is the `windows/Invoke-FCSAssessment.ps1` line in `checks/SHA256SUMS`. If it does not match, do not run the file.
@@ -160,7 +163,7 @@ shasum -a 256 fcs-assessment.sh
 The SHA256 value must be:
 
 ```text
-04d1eebb2f5ee3b65474b727d95880f9046b86ff8d7d05adedc346d193bdabf9
+0427c92d3f12b4dbb2b45a8754eed5eb3fa7e33cda41fd0f43dff5cbb9947349
 ```
 
 That is the `mac/fcs-assessment.sh` line in `checks/SHA256SUMS`.

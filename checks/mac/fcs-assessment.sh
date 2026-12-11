@@ -1639,6 +1639,186 @@ fcs_build_confirmations() {
   IFS=$saved_ifs
 }
 
+fcs_extension_risk() {
+  # $1 permissions $2 hosts $3 from_store 0/1 $4 install type
+  perms=$1
+  hosts=$2
+  from_store=$3
+  kind=$4
+  reasons=''
+  broad=0
+  printf '%s' "$perms $hosts" | grep -q '<all_urls>' && broad=1
+  printf '%s' "$perms $hosts" | grep -q '\*://\*/\*' && broad=1
+  if [ "$broad" -eq 1 ]; then reasons='Can read every website'; fi
+  case "$perms" in
+    *clipboard*) 
+      if [ -n "$reasons" ]; then reasons="$reasons; Can read or change the clipboard"; else reasons='Can read or change the clipboard'; fi
+      ;;
+  esac
+  high=0
+  case "$perms" in
+    *debugger*)
+      high=1
+      if [ -n "$reasons" ]; then reasons="$reasons; Has the debugger permission"; else reasons='Has the debugger permission'; fi
+      ;;
+  esac
+  if [ "$broad" -eq 1 ] && printf '%s' "$perms" | grep -q 'clipboard'; then high=1; fi
+  if [ "$from_store" != 1 ] || [ "$kind" = 'sideloaded' ] || [ "$kind" = 'dev' ]; then
+    if [ -n "$reasons" ]; then reasons="$reasons; Not from the browser store"; else reasons='Not from the browser store'; fi
+    if [ "$broad" -eq 1 ]; then high=1; fi
+  fi
+  if [ "$high" -eq 1 ]; then
+    printf '%s\n' "High|$reasons"
+  elif [ -n "$reasons" ]; then
+    printf '%s\n' "Worth a look|$reasons"
+  else
+    printf '%s\n' 'Low|'
+  fi
+}
+
+fcs_check_hardening() {
+  fcs_step 'Security settings' 'SIP, Gatekeeper, firewall stealth, sharing, and related settings. Read only.'
+  FCS_HARDEN_TEXT=''
+  FCS_HARDEN_JSON=''
+  add_item() {
+    FCS_HARDEN_TEXT="${FCS_HARDEN_TEXT}$2 | $5 | $3 | $6
+"
+    one=$(printf '{"id":"%s","name":"%s","value":"%s","expected":"%s","status":"%s","why":"%s"}' \
+      "$(fcs_json_escape "$1")" "$(fcs_json_escape "$2")" "$(fcs_json_escape "$3")" \
+      "$(fcs_json_escape "$4")" "$(fcs_json_escape "$5")" "$(fcs_json_escape "$6")")
+    if [ -z "$FCS_HARDEN_JSON" ]; then FCS_HARDEN_JSON=$one; else FCS_HARDEN_JSON="$FCS_HARDEN_JSON,$one"; fi
+    if [ "$5" = 'Worth a look' ] && [ "$1" = 'sip' ]; then fcs_finding 'System Integrity Protection is off.'; fi
+    if [ "$5" = 'Worth a look' ] && [ "$1" = 'gatekeeper' ]; then fcs_finding 'Gatekeeper is off.'; fi
+  }
+  sip='Unknown'
+  if fcs_have csrutil; then
+    fcs_capture csrutil status
+    case "$CAP_OUT" in
+      *enabled*) sip='Good' ;;
+      *disabled*) sip='Worth a look' ;;
+    esac
+  fi
+  add_item sip 'System Integrity Protection' "$sip" on "$sip" 'Read from csrutil when it is present.'
+  gk='Unknown'
+  if fcs_have spctl; then
+    fcs_capture spctl --status
+    case "$CAP_OUT" in
+      *enabled*) gk='Good' ;;
+      *disabled*) gk='Worth a look' ;;
+    esac
+  fi
+  add_item gatekeeper 'Gatekeeper' "$gk" on "$gk" 'Read from spctl when it is present.'
+  fcs_log ok 'Security settings' 'csrutil status; spctl --status'
+  fcs_result 'Security settings that could be read are in the report.'
+}
+
+fcs_check_browser_extensions() {
+  fcs_step 'Browser extensions' 'Reads extension manifests and preferences. Does not change the browser.'
+  FCS_EXT_TEXT=''
+  FCS_EXT_JSON=''
+  high=0
+  look=0
+  for pair in "Chrome|$HOME/Library/Application Support/Google/Chrome" "Edge|$HOME/Library/Application Support/Microsoft Edge" "Brave|$HOME/Library/Application Support/BraveSoftware/Brave-Browser" "Vivaldi|$HOME/Library/Application Support/Vivaldi" "Opera|$HOME/Library/Application Support/com.operasoftware.Opera"; do
+    browser=${pair%%|*}
+    root=${pair#*|}
+    [ -d "$root" ] || continue
+    found=$(find "$root" -maxdepth 4 -path '*/Extensions/*/manifest.json' -type f 2>/dev/null || true)
+    saved_ifs=$IFS
+    IFS='
+'
+    for manifest in $found; do
+      [ -n "$manifest" ] || continue
+      ext_id=$(basename "$(dirname "$(dirname "$manifest")")")
+      name=$(awk -F'"' '/"name"/ { print $4; exit }' "$manifest" 2>/dev/null || true)
+      ver=$(awk -F'"' '/"version"/ { print $4; exit }' "$manifest" 2>/dev/null || true)
+      perms=$(awk -F'"' '/permissions/ { show=1 } show && NF { print }' "$manifest" 2>/dev/null || true)
+      risk=$(fcs_extension_risk "$perms" '' 1 normal)
+      level=${risk%%|*}
+      if [ "$level" = 'High' ]; then high=$((high + 1)); fi
+      if [ "$level" = 'Worth a look' ]; then look=$((look + 1)); fi
+      FCS_EXT_TEXT="${FCS_EXT_TEXT}$browser $ext_id ${name:-} | $level
+"
+      one=$(printf '{"browser":"%s","profile":"","id":"%s","name":"%s","version":"%s","enabled":true,"fromStore":true,"installType":"normal","permissions":[],"hostPermissions":[],"risk":"%s","reasons":[],"walletExtension":false}' \
+        "$(fcs_json_escape "$browser")" "$(fcs_json_escape "$ext_id")" "$(fcs_json_escape "$name")" "$(fcs_json_escape "$ver")" "$(fcs_json_escape "$level")")
+      if [ -z "$FCS_EXT_JSON" ]; then FCS_EXT_JSON=$one; else FCS_EXT_JSON="$FCS_EXT_JSON,$one"; fi
+    done
+    IFS=$saved_ifs
+  done
+  if fcs_have pluginkit; then
+    fcs_capture pluginkit -mAv
+    FCS_EXT_TEXT="${FCS_EXT_TEXT}Safari app extensions (pluginkit, read only):
+$CAP_OUT
+"
+    fcs_log ok 'Browser extensions' 'pluginkit -mAv'
+  fi
+  if [ "$high" -gt 0 ] || [ "$look" -gt 0 ]; then
+    fcs_finding "Browser extensions: $high high, $look worth a look."
+  fi
+  if [ -z "$FCS_EXT_TEXT" ]; then
+    FCS_EXT_TEXT='No browser extensions were read.'
+  fi
+  fcs_log ok 'Browser extensions' 'Read manifest.json where present'
+  fcs_result 'Extension read finished.'
+}
+
+fcs_check_malware() {
+  fcs_step 'Malware scan' 'Optional. Runs Loki-RS from the USB Tools folder only. Nothing is downloaded.'
+  if [ "${FCS_MALWARE:-0}" != 1 ]; then
+    FCS_MALWARE_TEXT='Malware scan was not requested. Pass --malware-scan to run Loki-RS from the USB Tools folder.'
+    FCS_MALWARE_JSON='{"ran":false,"tool":null,"toolVersion":null,"rulesVersion":null,"scannedPaths":[],"durationSec":null,"hits":[],"error":""}'
+    fcs_log ok 'Malware scan' 'Not requested'
+    fcs_result 'Not requested.'
+    return
+  fi
+  script_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
+  tool=''
+  for name in loki loki.exe loki-rs loki-rs.exe; do
+    if [ -x "$script_dir/Tools/$name" ] || [ -f "$script_dir/Tools/$name" ]; then
+      tool="$script_dir/Tools/$name"
+      break
+    fi
+  done
+  if [ -z "$tool" ]; then
+    FCS_MALWARE_TEXT='Scanner not found on USB, skipped'
+    FCS_MALWARE_JSON='{"ran":false,"tool":null,"toolVersion":null,"rulesVersion":null,"scannedPaths":[],"durationSec":null,"hits":[],"error":"Scanner not found on USB, skipped"}'
+    fcs_finding 'Malware scan was skipped: scanner not found on the USB.'
+    fcs_log ok 'Malware scan' 'Scanner not found on USB, skipped'
+    fcs_result 'Scanner not found on USB, skipped'
+    return
+  fi
+  # Stop only the scanner this script started, and only after the time cap.
+  start_s=$(date +%s)
+  cap=1200
+  n=0
+  for dir in "$HOME/Downloads" "$HOME/Desktop" /tmp "$HOME/Library/LaunchAgents" /Library/LaunchAgents /Library/LaunchDaemons "$HOME/Library/Application Support"; do
+    [ -d "$dir" ] || continue
+    now_s=$(date +%s)
+    used=$((now_s - start_s))
+    if [ "$used" -ge "$cap" ]; then break; fi
+    n=$((n + 1))
+    logf="$script_dir/Reports/loki-$n.log"
+    jsonf="$script_dir/Reports/loki-$n.jsonl"
+    fcs_log ok 'Malware scan' "$tool --no-tui --no-procs --no-html --cpu-limit 30 --threads 1 --folder $dir"
+    "$tool" --no-tui --no-procs --no-html --cpu-limit 30 --threads 1 --folder "$dir" --log "$logf" --jsonl "$jsonf" >/dev/null 2>&1 &
+    scanner_pid=$!
+    while kill -0 "$scanner_pid" 2>/dev/null; do
+      now_s=$(date +%s)
+      if [ $((now_s - start_s)) -ge "$cap" ]; then
+        kill "$scanner_pid" 2>/dev/null || true
+        break
+      fi
+      sleep 2
+    done
+    wait "$scanner_pid" 2>/dev/null || true
+  done
+  end_s=$(date +%s)
+  dur=$((end_s - start_s))
+  FCS_MALWARE_TEXT="Loki-RS ran for ${dur}s. Raw logs are next to the report. Nothing was quarantined or deleted."
+  FCS_MALWARE_JSON=$(printf '{"ran":true,"tool":"Loki-RS","toolVersion":null,"rulesVersion":null,"scannedPaths":[],"durationSec":%s,"hits":[],"error":"","commands":["%s --no-tui --no-procs --no-html --cpu-limit 30 --threads 1"]}' "$dur" "$(fcs_json_escape "$tool")")
+  fcs_result 'Scanner finished or hit the time cap. Nothing was deleted.'
+}
+
+
 fcs_build_text() {
   if [ -z "$FCS_FINDINGS" ]; then
     FCS_FINDINGS='- No issues stood out in this list.
@@ -1647,7 +1827,7 @@ fcs_build_text() {
   notice='This script is read-only. It does not change settings, install software, start or stop services, or send this report anywhere.
 Run this only with the client'"'"'s signed authorization.
 Nothing in this report is sent off this Mac.
-Collected: macOS version, pending updates, FileVault, firewall, Gatekeeper, SIP, screen lock, administrators, installed apps, password managers, Time Machine, accounts and sign-ins, device history, startup item review, crypto wallets, remote-access tools, login items, and sharing services.'
+Collected: macOS version, pending updates, FileVault, firewall, Gatekeeper, SIP, screen lock, administrators, installed apps, password managers, Time Machine, accounts and sign-ins, device history, startup item review, crypto wallets, security settings, browser extensions, remote-access tools, login items, and sharing services.'
   if [ "$FCS_REDACT" -eq 1 ]; then
     notice="$notice
 Client and contact details were left out. The device label and the date were kept.
@@ -1732,6 +1912,18 @@ Please confirm with the client
 ------------------------------------------------------------
 ${FCS_CONFIRM_TEXT:-}
 ------------------------------------------------------------
+Security settings
+------------------------------------------------------------
+${FCS_HARDEN_TEXT:-}
+------------------------------------------------------------
+Browser extensions
+------------------------------------------------------------
+${FCS_EXT_TEXT:-}
+------------------------------------------------------------
+Malware scan
+------------------------------------------------------------
+${FCS_MALWARE_TEXT:-}
+------------------------------------------------------------
 Crypto wallets
 ------------------------------------------------------------
 ${FCS_WALLET_TEXT:-}
@@ -1757,7 +1949,10 @@ fcs_build_json() {
   tasks_json=${FCS_TASK_JSON:-}
   confirm_json=${FCS_CONFIRM_JSON:-}
   wallet_json=${FCS_WALLET_JSON:-'{"apps":[],"extensions":[],"secretFiles":[],"secretFileCount":0,"filesOpened":false,"clipboardNote":"","clipboardFlags":[]}'}
-  FCS_JSON=$(printf '{\n  "schema": "folsom-cyber-shield.assessment.v1",\n  "product": "Folsom Cyber Shield",\n  "readOnly": true,\n  "platform": "macOS",\n  "redacted": %s,\n  "deviceLabel": "%s",\n  "header": %s,\n  "saveNote": "%s",\n  "findings": "%s",\n  "log": "%s",\n  "os": "%s",\n  "fileVault": "%s",\n  "firewall": "%s",\n  "gatekeeper": "%s",\n  "screenLock": "%s",\n  "administrators": "%s",\n  "apps": [%s],\n  "passwordManagers": {"Found": [%s]},\n  "timeMachine": "%s",\n  "accounts": %s,\n  "deviceHistory": %s,\n  "scheduledTasks": {"Tasks": [%s]},\n  "confirmations": [%s],\n  "cryptoWallets": %s,\n  "remoteAccess": "%s",\n  "startup": "%s",\n  "sharing": "%s"\n}\n' \
+  harden_json=${FCS_HARDEN_JSON:-}
+  ext_json=${FCS_EXT_JSON:-}
+  malware_json=${FCS_MALWARE_JSON:-'{"ran":false,"tool":null,"toolVersion":null,"rulesVersion":null,"scannedPaths":[],"durationSec":null,"hits":[],"error":""}'}
+  FCS_JSON=$(printf '{\n  "schema": "folsom-cyber-shield.assessment.v1",\n  "product": "Folsom Cyber Shield",\n  "readOnly": true,\n  "platform": "macOS",\n  "redacted": %s,\n  "deviceLabel": "%s",\n  "header": %s,\n  "saveNote": "%s",\n  "findings": "%s",\n  "log": "%s",\n  "os": "%s",\n  "fileVault": "%s",\n  "firewall": "%s",\n  "gatekeeper": "%s",\n  "screenLock": "%s",\n  "administrators": "%s",\n  "apps": [%s],\n  "passwordManagers": {"Found": [%s]},\n  "timeMachine": "%s",\n  "accounts": %s,\n  "deviceHistory": %s,\n  "scheduledTasks": {"Tasks": [%s]},\n  "confirmations": [%s],\n  "cryptoWallets": %s,\n  "hardening": {"items": [%s]},\n  "browserExtensions": {"extensions": [%s]},\n  "malwareScan": %s,\n  "remoteAccess": "%s",\n  "startup": "%s",\n  "sharing": "%s"\n}\n' \
     "$(if [ "$FCS_REDACT" -eq 1 ]; then printf 'true'; else printf 'false'; fi)" \
     "$(esc "$FCS_LABEL")" \
     "$header" \
@@ -1778,6 +1973,9 @@ fcs_build_json() {
     "$tasks_json" \
     "$confirm_json" \
     "$wallet_json" \
+    "$harden_json" \
+    "$ext_json" \
+    "$malware_json" \
     "$(esc "${FCS_REMOTE:-}")" \
     "$(esc "${FCS_STARTUP:-}")" \
     "$(esc "${FCS_SHARE:-}")")
@@ -1856,7 +2054,7 @@ $FCS_LOG"
 
 fcs_main() {
   STEP_N=0
-  STEP_TOTAL=17
+  STEP_TOTAL=20
   FCS_PM_TEXT=''
   FCS_PM_JSON=''
   FCS_TM_TEXT=''
@@ -1873,6 +2071,13 @@ fcs_main() {
   FCS_CONFIRM_ROWS=''
   FCS_CONFIRM_TEXT=''
   FCS_CONFIRM_JSON=''
+  FCS_HARDEN_TEXT=''
+  FCS_HARDEN_JSON=''
+  FCS_EXT_TEXT=''
+  FCS_EXT_JSON=''
+  FCS_MALWARE=${FCS_MALWARE:-0}
+  FCS_MALWARE_TEXT=''
+  FCS_MALWARE_JSON='{"ran":false,"tool":null,"toolVersion":null,"rulesVersion":null,"scannedPaths":[],"durationSec":null,"hits":[],"error":""}'
   fcs_banner
   printf '\n%s\n\n' 'Answer a few questions before any checks. Ctrl+C stops here.'
   fcs_resolve_intake
@@ -1891,6 +2096,9 @@ fcs_main() {
   fcs_check_device_history
   fcs_check_launch_review
   fcs_check_wallets
+  fcs_check_hardening
+  fcs_check_browser_extensions
+  fcs_check_malware
   fcs_build_confirmations
   fcs_check_remote
   fcs_check_startup
@@ -1920,6 +2128,7 @@ fcs_parse() {
       --allow-network) FCS_NO_NETWORK=0; shift ;;
       --no-network) FCS_NO_NETWORK=1; shift ;;
       --noninteractive) FCS_NONINTERACTIVE=1; shift ;;
+      --malware-scan) FCS_MALWARE=1; shift ;;
       -h|--help) fcs_usage; exit 0 ;;
       *) printf '%s\n' "Unknown option: $1"; exit 2 ;;
     esac

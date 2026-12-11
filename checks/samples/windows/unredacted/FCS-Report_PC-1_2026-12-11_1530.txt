@@ -19,7 +19,7 @@ Elevated: No
 This script is read-only. It does not change settings, install software, start or stop services, or send this report anywhere.
 Run this only with the client's signed authorization.
 Nothing in this report is sent off this PC.
-Collected: Windows version and support date, pending updates, installed programs, password managers, antivirus, firewall, BitLocker, backup, local administrators, accounts and sign-ins, device history, scheduled tasks, crypto wallets, screen lock, remote-access tools, SMBv1, Remote Desktop, Secure Boot, TPM, and startup programs.
+Collected: Windows version and support date, pending updates, installed programs, password managers, antivirus, firewall, BitLocker, backup, local administrators, accounts and sign-ins, device history, scheduled tasks, crypto wallets, security settings, browser extensions, screen lock, remote-access tools, SMBv1, Remote Desktop, Secure Boot, TPM, and startup programs.
 Support table date: 2026-12-11. Network queries: off (default).
 
 ------------------------------------------------------------
@@ -56,6 +56,7 @@ Findings
 - This PC was set up before under another name/account; confirm with the client.
 - Task 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890' is worth a look: Task name is only a GUID or random; Target program is missing; Task is for an account that is not on this PC.
 - Possible wallet secret stored as a plain file: move to the hardware wallet / password manager or offline paper backup.
+- User Account Control is off.
 
 ------------------------------------------------------------
 Check log
@@ -312,6 +313,23 @@ App: Exodus 25.1.0
 Extension: MetaMask 12.0.0 (Chrome)
 Possible wallet secret files: 1
   C:\Users\Jordan\Desktop\wallet.dat (wallet file)
+
+------------------------------------------------------------
+Security settings
+------------------------------------------------------------
+User Account Control | Worth a look | off | User Account Control is off.
+Defender tamper protection | Good | on | Tamper protection is on.
+
+------------------------------------------------------------
+Browser extensions
+------------------------------------------------------------
+Chrome MetaMask | Low wallet
+
+------------------------------------------------------------
+Malware scan
+------------------------------------------------------------
+Malware scan was not requested. Pass -MalwareScan to run Loki-RS from the USB Tools folder.
+The scanner is not downloaded by this script. Nothing is quarantined or deleted.
 
 Folsom Cyber Shield. This report stayed on this PC.
 Support tables were copied on 2026-12-11 and need a periodic update.

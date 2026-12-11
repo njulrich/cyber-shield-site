@@ -231,6 +231,41 @@ function Get-FCSSampleAssessment {
                 }
             )
         }
+        hardening = [ordered]@{
+            items = @(
+                [ordered]@{ id = 'uac'; name = 'User Account Control'; value = 'off'; expected = 'on'; status = 'Worth a look'; why = 'User Account Control is off.' }
+                [ordered]@{ id = 'defender-tamper'; name = 'Defender tamper protection'; value = 'on'; expected = 'on'; status = 'Good'; why = 'Tamper protection is on.' }
+            )
+        }
+        browserExtensions = [ordered]@{
+            extensions = @(
+                [ordered]@{
+                    browser = 'Chrome'
+                    profile = 'Default'
+                    id = 'nkbihfbeogaeaoehlefnkodbefgpgknn'
+                    name = 'MetaMask'
+                    version = '12.0.0'
+                    enabled = $true
+                    fromStore = $true
+                    installType = 'normal'
+                    permissions = @('storage')
+                    hostPermissions = @()
+                    risk = 'Low'
+                    reasons = @()
+                    walletExtension = $true
+                }
+            )
+        }
+        malwareScan = [ordered]@{
+            ran = $false
+            tool = $null
+            toolVersion = $null
+            rulesVersion = $null
+            scannedPaths = @()
+            durationSec = $null
+            hits = @()
+            error = ''
+        }
         cryptoWallets = [ordered]@{
             apps = @([ordered]@{ name = 'Exodus'; version = '25.1.0'; source = 'installed program' })
             extensions = @([ordered]@{ browser = 'Chrome'; profile = 'Default'; id = 'nkbihfbeogaeaoehlefnkodbefgpgknn'; name = 'MetaMask'; version = '12.0.0' })

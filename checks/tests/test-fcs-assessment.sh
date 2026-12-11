@@ -91,7 +91,12 @@ check_bad 'fdesetup[[:space:]]+(enable|disable)'
 check_bad 'socketfilterfw.*--set'
 check_bad '\bsudo\b'
 check_bad '\brm[[:space:]]'
-check_bad '\bkill(all)?\b'
+# kill is allowed only for the scanner pid this script started after the time cap.
+if printf '%s\n' "$code" | grep -n 'kill' | grep -v 'scanner_pid' | grep -q .; then
+  bad 'unexpected kill'
+else
+  ok 'kill only stops the scanner this script started'
+fi
 check_bad 'sharing[[:space:]]+-[aer]'
 check_bad 'tmutil[[:space:]]+(enable|setdestination|startbackup|delete)'
 # mkdir is allowed only as: mkdir -p -- for the report folder. 
@@ -198,6 +203,10 @@ good=$(fcs_task_verdict 'GoogleUpdate' '/Applications/Google/GoogleUpdater.app' 
 printf '%s\n' "$good" | grep -q 'updater - keep' && ok 'signed updater kept' || bad "updater: $good"
 badv=$(fcs_task_verdict 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890' '/tmp/clipper' 0 '' 0 '' 1 1)
 printf '%s\n' "$badv" | grep -q 'Worth a look' && printf '%s\n' "$badv" | grep -q 'missing' && ok 'bad launch item' || bad "launch: $badv"
+risk=$(fcs_extension_risk 'debugger' '' 1 normal)
+printf '%s\n' "$risk" | grep -q '^High|' && ok 'debugger extension is high' || bad "extension risk: $risk"
+quiet=$(fcs_extension_risk 'storage' '' 1 normal)
+printf '%s\n' "$quiet" | grep -q '^Low|' && ok 'store extension is low' || bad "quiet extension: $quiet"
 sec=$(fcs_wallet_secret_name 'wallet.dat')
 [ "$sec" = yes ] && ok 'wallet.dat name' || bad 'wallet.dat name'
 plain=$(fcs_wallet_secret_name 'notes.txt')

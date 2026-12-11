@@ -757,3 +757,58 @@ Describe 'device history, task review, and wallets' {
         $lines[0] | Should -Not -Match 'wallet.dat'
     }
 }
+
+Describe 'security settings, extensions, and malware scan' {
+    It 'puts only the short list of hardening problems into findings' {
+        $items = Get-FCSHardeningItems -Values @{
+            EnableLUA = 0
+            Tamper = $false
+            RunAsPPL = $false
+            Smb1 = $true
+            Sip = $false
+            Gatekeeper = $true
+        }
+        ($items | Where-Object { $_.id -eq 'uac' }).status | Should -Be 'Worth a look'
+        ($items | Where-Object { $_.id -eq 'defender-tamper' }).status | Should -Be 'Worth a look'
+        ($items | Where-Object { $_.id -eq 'smb1' }).status | Should -Be 'Worth a look'
+        ($items | Where-Object { $_.id -eq 'gatekeeper' }).status | Should -Be 'Good'
+        $lines = @(Get-FCSHardeningFindings $items)
+        $text = $lines -join "`n"
+        $text | Should -Match 'User Account Control is off'
+        $text | Should -Match 'tamper protection is off'
+        $text | Should -Match 'RunAsPPL'
+        $text | Should -Match 'System Integrity Protection is off'
+        $text | Should -Not -Match 'SMBv1'
+        $text | Should -Not -Match 'Gatekeeper is off'
+    }
+
+    It 'rates a debugger extension high and a store extension low' {
+        $high = Get-FCSExtensionRisk -Permissions @('debugger') -HostPermissions @() -FromStore $true -InstallType 'normal' -DeveloperMode $false -UnknownPolicy $false
+        $high.risk | Should -Be 'High'
+        $low = Get-FCSExtensionRisk -Permissions @('storage') -HostPermissions @() -FromStore $true -InstallType 'normal' -DeveloperMode $false -UnknownPolicy $false
+        $low.risk | Should -Be 'Low'
+        $wallet = Test-FCSWalletExtensionId 'nkbihfbeogaeaoehlefnkodbefgpgknn'
+        $wallet | Should -Be $true
+        $rows = @(
+            [ordered]@{ risk = 'High' }
+            [ordered]@{ risk = 'Worth a look' }
+            [ordered]@{ risk = 'Low' }
+        )
+        @(Get-FCSExtensionFindings $rows) | Should -Be 'Browser extensions: 1 high, 1 worth a look.'
+    }
+
+    It 'builds a read-only Loki command and skips a missing scanner' {
+        $args = Get-FCSLokiArguments -Folder 'C:\Users\Jordan\Downloads' -LogPath 'C:\Reports\loki.log' -JsonlPath 'C:\Reports\loki.jsonl'
+        $args | Should -Match '--no-tui'
+        $args | Should -Match '--no-procs'
+        $args | Should -Match '--no-html'
+        $args | Should -Not -Match 'update'
+        $skipped = Get-FCSMalwareScanSkipped -Requested $true -Reason 'Scanner not found on USB, skipped'
+        $skipped.ran | Should -Be $false
+        $skipped.error | Should -Be 'Scanner not found on USB, skipped'
+        $hits = ConvertFrom-FCSLokiJsonl -Text '{"path":"C:\\Users\\Jordan\\Downloads\\a.exe","rule":"Demo_Rule","score":80,"level":"ALERT"}'
+        $hits[0].rule | Should -Be 'Demo_Rule'
+        $hits[0].score | Should -Be 80
+        Resolve-FCSLokiTool -ToolsRoot 'C:\missing-tools' | Should -Be $null
+    }
+}
