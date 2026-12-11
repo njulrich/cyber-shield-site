@@ -61,4 +61,4 @@ Merging to `main` runs **Deploy GitHub Pages**. The workflow uses `actions/confi
 2. Open **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**.
 3. If the first Actions run failed because Pages was still off, open the **Actions** tab and re-run **Deploy GitHub Pages**.
 
-The site is served from the repository root (`index.html`, `styles.css`, and the other files). No framework and no analytics.
+The workflow copies only the public site into `_site` and uploads that folder: `index.html`, `styles.css`, `thanks.html`, `robots.txt`, and image assets in the repo root (such as `shield.svg`). `checks/` and the rest of the repo are not published. No framework and no analytics.

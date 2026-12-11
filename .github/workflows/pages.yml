@@ -36,10 +36,29 @@ jobs:
         with:
           enablement: true
 
+      # Publish only the public site. checks/ (and README, workflows, and
+      # anything else in the repo) must never be deployed.
+      - name: Assemble site
+        run: |
+          mkdir -p _site
+          cp index.html styles.css thanks.html robots.txt _site/
+          find . -maxdepth 1 -type f \
+            \( -name '*.svg' -o -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.webp' -o -name '*.gif' -o -name '*.ico' \) \
+            -exec cp {} _site/ \;
+          test -f _site/index.html
+          test -f _site/styles.css
+          test -f _site/thanks.html
+          test -f _site/robots.txt
+          test ! -e _site/checks
+          test ! -e _site/README.md
+          test ! -e _site/.github
+          echo "Pages artifact:"
+          find _site -type f | sort
+
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "."
+          path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment
