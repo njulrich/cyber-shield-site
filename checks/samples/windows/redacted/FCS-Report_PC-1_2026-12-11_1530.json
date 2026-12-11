@@ -18,21 +18,17 @@
     "There are 2 pending Windows updates (offline list).",
     "Java installed (Java 8 Update 421, 8.0.4210.10).",
     "Adobe Reader or Acrobat installed (Adobe Acrobat Reader, 24.002.20857).",
-    "Google Chrome installed (Google Chrome, 131.0.6778.204).",
-    "Microsoft Edge installed (Microsoft Edge, 131.0.2903.112).",
     "Mozilla Firefox installed (Mozilla Firefox, 133.0).",
     "Microsoft 365 or Office installed (Microsoft 365 Apps for business, 16.0.18227.20162).",
-    "Zoom installed (Zoom, 6.2.3).",
     "7-Zip installed (7-Zip 24.08, 24.08).",
     "TeamViewer present (installed and running, 15.58.4).",
     "Defender signatures are 12 days old.",
     "BitLocker off on C:.",
     "Screensaver is not set to require a password.",
     "No backup was evident from File History, OneDrive folder backup, or a backup program. System Restore needs admin to read.",
-    "Microsoft Visual C++ 2010 x64 Redistributable is worth a look: Visual C++ 2010 redistributable is out of support. Software support table copied 2026-12-11.",
-    "Microsoft Windows Desktop Runtime - 6.0.36 is worth a look: .NET 6 is out of support (ended by 2024-11-12). Software support table copied 2026-12-11.",
+    "Visual C++ 2010 redistributables (1 item) is out of support. Software support table copied 2026-12-11.",
+    ".NET 6 runtimes (1 item) is out of support (ended 2024-11-12). Software support table copied 2026-12-11.",
     "Jordan: Signed-in user is a local administrator. A standard daily account is safer.",
-    "Jordan: Password never expires.",
     "Jordan: Remote Desktop sign-in from another computer.",
     "Administrator: Built-in Administrator account is enabled.",
     "Administrator: Admin account other than the main user.",
@@ -473,7 +469,7 @@
   },
   "softwareSupportAsOf": "2026-12-11",
   "accounts": {
-    "SignInNote": "Sign-in history in the Security log needs an administrator window. The account list was still read.",
+    "SignInNote": "",
     "Accounts": [
       {
         "name": "Jordan",
@@ -492,7 +488,6 @@
         "guest": false,
         "reasons": [
           "Signed-in user is a local administrator. A standard daily account is safer",
-          "Password never expires",
           "Remote Desktop sign-in from another computer"
         ],
         "verdict": "Worth a look"

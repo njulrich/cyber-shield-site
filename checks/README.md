@@ -17,14 +17,14 @@ Windows (`checks/windows/Invoke-FCSAssessment.ps1`), on Windows PowerShell 5.1 o
 - Installed programs and versions from the uninstall registry, plus an optional `winget list`.
 - A flag when Java, Adobe Reader or Acrobat, Chrome, Edge, Firefox, Microsoft 365 or Office, Zoom, or 7-Zip is installed.
 - Password managers (Proton Pass, Bitwarden, 1Password, LastPass, Dashlane, Keeper, KeePass, KeePassXC, NordPass, RoboForm, Enpass). A finding if none is found.
-- Backup: File History, OneDrive folder backup, Windows Backup, common backup programs, and System Restore when an administrator window can read it. A finding if no backup is evident.
-- End-of-life software from a table copied on 2026-12-11: .NET (not .NET Framework 4.8) through .NET 9, Visual C++ 2005 through 2013 redistributables, and Python versions that are past end of life. Visual C++ 2015-2022 is not flagged.
+- Backup: File History, OneDrive folder backup, Windows Backup, common backup programs, and System Restore when an administrator window can read it. A finding if no backup is evident. Zero restore points is reported as `no restore points` and is its own finding.
+- End-of-life software from a table copied on 2026-12-11. .NET dates follow [Microsoft's .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core): .NET 9 ended 2026-11-10, .NET 8 ended 2026-11-10, .NET 7 ended 2024-05-14, and .NET 6 ended 2024-11-12. .NET Framework 4.8 and Visual C++ 2015-2022 are not flagged. Findings name one line per family, and the software section lists the items. Chrome, Edge, and Zoom stay in the software section and are not findings unless a version check marks them outdated.
 - Antivirus (Defender and Security Center), real-time protection, and signature age.
-- Firewall profiles, BitLocker per drive, local administrators, and screen lock.
+- Firewall profiles. A default inbound action of NotConfigured is shown as `Block (default)`. BitLocker per drive, local administrators (matched by SID, with enabled and RID), and screen lock.
 - Remote-access tools (AnyDesk, TeamViewer, ScreenConnect or ConnectWise, Splashtop, RustDesk, LogMeIn, VNC, Chrome Remote Desktop).
 - SMBv1, Remote Desktop and Network Level Authentication, Secure Boot, TPM.
 - Startup programs: Run keys, the Startup folders, and scheduled tasks that run at sign-in. Listed only. `desktop.ini` in a Startup folder is skipped.
-- Accounts and sign-ins. Every local account is listed with a verdict of `Looks normal` or `Worth a look`, and a `reasons` list in plain words (for example `Admin account other than the main user`, `Enabled but unused for 143 days`, `Created 3 days ago`, `12 failed sign-ins on 2026-12-09`, `Remote Desktop sign-in from another computer`). The same rules fill the per-account reasons and the Findings list. The wording stays neutral. Sign-in history (the last 30 days of the Security log) needs an administrator window. Without it, the account list is still written and that part is marked needs admin.
+- Accounts and sign-ins. Every local account is listed with a verdict of `Looks normal` or `Worth a look`, and a `reasons` list in plain words (for example `Admin account other than the main user`, `Enabled but unused for 143 days`, `Created 3 days ago`, `12 failed sign-ins on 2026-12-09`, `Remote Desktop sign-in from another computer`). The same rules fill the per-account reasons and the Findings list. The wording stays neutral. Administrator membership is matched by SID, so a Microsoft account listed as `MicrosoftAccount\...` or `COMPUTER\name` still lines up with the local user. Last use is the latest of LastLogon, the profile's last use, a loaded profile, and the last successful sign-in for that SID. The signed-in user is never called unused. `Password never expires` is a reason only for an enabled local administrator who is not the person using the PC. It is not a reason for a Microsoft account. Sign-in history (the last 30 days of the Security log) is printed in the report, or `none in last 30 days` when the log was readable and empty. Without an administrator window that part is marked needs admin, and a failed read is written in the log. Service profiles and well-known system SIDs are skipped. Real `C:\Users` profiles are listed, including orphans. A scheduled task whose SID has no current account is `task for a removed account`.
 
 Mac (`checks/mac/fcs-assessment.sh`), on the Mac's own bash or zsh. Nothing is installed.
 
@@ -110,7 +110,7 @@ certutil -hashfile Invoke-FCSAssessment.ps1 SHA256
 The SHA256 value must be:
 
 ```text
-c724a6646ac5105d8ced772dd4f1ab966f6b01fde83352f0c7725bf9eccad346
+51b1062fdbbbd7b60cb84a3333a6c4339cf0a385c5713bc7cd93d9f753eb3ebb
 ```
 
 That is the `windows/Invoke-FCSAssessment.ps1` line in `checks/SHA256SUMS`. If it does not match, do not run the file.

@@ -152,7 +152,7 @@ function Get-FCSSampleAssessment {
             ThirdParty = @()
         }
         accounts = [ordered]@{
-            SignInNote = 'Sign-in history in the Security log needs an administrator window. The account list was still read.'
+            SignInNote = ''
             Accounts = @(
                 [ordered]@{ name = 'Jordan'; enabled = $true; admin = $true; sid = 'S-1-5-21-1-2-3-1001'; rid = 1001; created = $null; lastLogon = '2026-12-11T09:00:00'; passwordLastSet = '2024-01-01T00:00:00'; passwordNeverExpires = $true; passwordExpires = $null; passwordRequired = $true; accountKind = 'local'; builtInAdministrator = $false; guest = $false }
                 [ordered]@{ name = 'Administrator'; enabled = $true; admin = $true; sid = 'S-1-5-21-1-2-3-500'; rid = 500; created = $null; lastLogon = '2026-12-01T09:00:00'; passwordLastSet = '2020-01-01T00:00:00'; passwordNeverExpires = $true; passwordExpires = $null; passwordRequired = $true; accountKind = 'local'; builtInAdministrator = $true; guest = $false }
