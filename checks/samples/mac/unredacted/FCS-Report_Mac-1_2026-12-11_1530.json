@@ -1,0 +1,22 @@
+{
+  "schema": "folsom-cyber-shield.assessment.v1",
+  "product": "Folsom Cyber Shield",
+  "readOnly": true,
+  "platform": "macOS",
+  "redacted": false,
+  "deviceLabel": "Mac-1",
+  "header": {"clientName":"Hale Family Workshop","contactPerson":"Jordan Hale","contactInfo":"916-555-0148","deviceLabel":"Mac-1","deviceUser":"Sam Rivera","location":"home office","authorizationOnFile":true,"concern":"Browser popups and a slow computer","technician":"Nick Ulrich","generated":"2026-12-11 15:30"},
+  "saveNote": "",
+  "findings": "- FileVault is off.\n- The firewall is off.\n- Java installed (Java 8 Update 421).\n- TeamViewer present.\n- Remote Login (SSH) looks on (port 22 is listening).\n- AirDrop is set to Everyone.\n- Screen lock does not look configured.",
+  "log": "[ok] macOS version and hardware\n[skipped] Pending Apple updates | network is off by default\n[ok] FileVault\n[ok] Firewall and stealth mode\n[ok] Gatekeeper and SIP\n[ok] Screen lock\n[ok] Administrator accounts\n[ok] Installed applications\n[ok] Remote-access tools\n[ok] Login items and startup agents\n[ok] Sharing services",
+  "os": "System version: macOS Sequoia 15.6.1 (24G80)\nModel: MacBook Pro\nChip: Apple M3\nMemory: 16 GB\nComputer name: Hale-MacBook\nUser name: jordan\nSerial number: FVFD2SAMPLE1",
+  "fileVault": "FileVault is Off.",
+  "firewall": "Global: Firewall is disabled. (State = 0)\nStealth: Stealth mode disabled",
+  "gatekeeper": "Gatekeeper: assessments enabled\nSIP: System Integrity Protection status: enabled.",
+  "screenLock": "Screensaver idleTime seconds: 0\naskForPassword: 0\naskForPasswordDelay seconds: not set",
+  "administrators": "GroupMembership: root jordan",
+  "apps": [{"name":"Google Chrome","version":"131.0.6778.204"},{"name":"Java 8 Update 421","version":"8.0.4210.10"},{"name":"Microsoft Excel","version":"16.91"},{"name":"TeamViewer","version":"15.58.4"},{"name":"Zoom","version":"6.2.3"}],
+  "remoteAccess": "No watched remote-access process was running.\nTeamViewer is installed (see applications).",
+  "startup": "LaunchAgents and LaunchDaemons (Apple's /System agents are not listed):\n\n/Users/jordan/Library/LaunchAgents:\n/Users/jordan/Library/LaunchAgents/com.teamviewer.teamviewer.plist\n\nLogin items (sfltool dumpbtm, read only):\nTeamViewer (sample listing)",
+  "sharing": "Screen Sharing: not listed as enabled.\nFile Sharing: not listed as enabled.\nRemote Login: sshd is not disabled and port 22 is listening.\nRemote Management: not listed as enabled.\nInternet Sharing: Enabled = 0\nAirDrop DiscoverableMode: Everyone\nBluetooth Sharing: no Bluetooth File Exchange process"
+}

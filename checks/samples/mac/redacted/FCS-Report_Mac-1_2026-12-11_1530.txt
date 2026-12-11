@@ -1,0 +1,115 @@
+*** SAMPLE REPORT - FAKE DATA - NOT A REAL MAC ***
+Names, serial numbers, and addresses in this file were invented.
+============================================================
+Folsom Cyber Shield - read-only assessment
+============================================================
+Device label: Mac-1
+Date: 2026-12-11 15:30
+
+This script is read-only. It does not change settings, install software, start or stop services, or send this report anywhere.
+Run this only with the client's signed authorization.
+Nothing in this report is sent off this Mac.
+Collected: macOS version, pending updates, FileVault, firewall, Gatekeeper, SIP, screen lock, administrators, installed apps, remote-access tools, login items, and sharing services.
+Client and contact details were left out. The device label and the date were kept.
+Other names are placeholders such as USER1, PC1, CLIENT1, and CONTACT1.
+
+------------------------------------------------------------
+Findings
+------------------------------------------------------------
+- FileVault is off.
+- The firewall is off.
+- Java installed (Java 8 Update 421).
+- TeamViewer present.
+- Remote Login (SSH) looks on (port 22 is listening).
+- AirDrop is set to Everyone.
+- Screen lock does not look configured.
+
+------------------------------------------------------------
+Check log
+------------------------------------------------------------
+[ok] macOS version and hardware
+[skipped] Pending Apple updates | network is off by default
+[ok] FileVault
+[ok] Firewall and stealth mode
+[ok] Gatekeeper and SIP
+[ok] Screen lock
+[ok] Administrator accounts
+[ok] Installed applications
+[ok] Remote-access tools
+[ok] Login items and startup agents
+[ok] Sharing services
+
+------------------------------------------------------------
+macOS version and hardware
+------------------------------------------------------------
+System version: macOS Sequoia 15.6.1 (24G80)
+Model: MacBook Pro
+Chip: Apple M3
+Memory: 16 GB
+Computer name: PC1
+User name: USER1
+Serial number: SERIAL1
+------------------------------------------------------------
+Pending Apple updates
+------------------------------------------------------------
+Skipped. Network is off by default. Pass --allow-network to list Apple updates. That list does not install them.
+------------------------------------------------------------
+FileVault
+------------------------------------------------------------
+FileVault is Off.
+------------------------------------------------------------
+Firewall and stealth mode
+------------------------------------------------------------
+Global: Firewall is disabled. (State = 0)
+Stealth: Stealth mode disabled
+------------------------------------------------------------
+Gatekeeper and SIP
+------------------------------------------------------------
+Gatekeeper: assessments enabled
+SIP: System Integrity Protection status: enabled.
+------------------------------------------------------------
+Screen lock
+------------------------------------------------------------
+Screensaver idleTime seconds: 0
+askForPassword: 0
+askForPasswordDelay seconds: not set
+------------------------------------------------------------
+Administrator accounts
+------------------------------------------------------------
+GroupMembership: root USER1
+------------------------------------------------------------
+Installed applications
+------------------------------------------------------------
+  Google Chrome  131.0.6778.204
+  Java 8 Update 421  8.0.4210.10
+  Microsoft Excel  16.91
+  TeamViewer  15.58.4
+  Zoom  6.2.3
+
+------------------------------------------------------------
+Remote-access tools
+------------------------------------------------------------
+No watched remote-access process was running.
+TeamViewer is installed (see applications).
+------------------------------------------------------------
+Login items and startup agents
+------------------------------------------------------------
+LaunchAgents and LaunchDaemons (Apple's /System agents are not listed):
+
+/Users/USER1/Library/LaunchAgents:
+/Users/USER1/Library/LaunchAgents/com.teamviewer.teamviewer.plist
+
+Login items (sfltool dumpbtm, read only):
+TeamViewer (sample listing)
+------------------------------------------------------------
+Sharing services
+------------------------------------------------------------
+Screen Sharing: not listed as enabled.
+File Sharing: not listed as enabled.
+Remote Login: sshd is not disabled and port 22 is listening.
+Remote Management: not listed as enabled.
+Internet Sharing: Enabled = 0
+AirDrop DiscoverableMode: Everyone
+Bluetooth Sharing: no Bluetooth File Exchange process
+
+Folsom Cyber Shield. This report stayed on this Mac.

@@ -1,0 +1,359 @@
+BeforeAll {
+    $script:Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+    if (-not (Test-Path (Join-Path $PSScriptRoot '..\windows\Invoke-FCSAssessment.ps1'))) {
+        $script:Root = Split-Path $PSScriptRoot -Parent
+    }
+    $script:WinScript = Join-Path $PSScriptRoot '..\windows\Invoke-FCSAssessment.ps1'
+    $script:WinScript = (Resolve-Path $script:WinScript).Path
+    . $script:WinScript
+    . (Join-Path $PSScriptRoot 'SampleAssessment.ps1')
+}
+
+Describe 'labels and client folder names' {
+    It 'accepts a normal device label' {
+        Test-FCSDeviceLabel 'PC-1' | Should -Be $true
+        Test-FCSDeviceLabel 'Laptop-1' | Should -Be $true
+        Test-FCSDeviceLabel 'Mac-1' | Should -Be $true
+    }
+
+    It 'rejects path tricks and one-character labels' {
+        Test-FCSDeviceLabel '../PC' | Should -Be $false
+        Test-FCSDeviceLabel 'PC 1' | Should -Be $false
+        Test-FCSDeviceLabel 'A' | Should -Be $false
+        Test-FCSDeviceLabel '' | Should -Be $false
+    }
+
+    It 'turns a client name into a single safe folder name' {
+        Get-FCSSafeClientFolder 'Hale Family' | Should -Be 'Hale-Family'
+        $tricky = Get-FCSSafeClientFolder '../Windows\System'
+        $tricky | Should -Not -Match '[\\/]'
+        $tricky | Should -Not -Match '\.\.'
+        Get-FCSSafeClientFolder '   ' | Should -Be $null
+    }
+}
+
+Describe 'intake and authorization' {
+    It 'stops before any check when authorization is N' {
+        $result = Resolve-FCSIntake -Authorized 'N' -NonInteractive
+        $result.Ok | Should -Be $false
+        $result.StopReason | Should -Be 'authorization'
+        $result.Message | Should -Be $script:FCSAuthRefusal
+        $result.Intake | Should -Be $null
+    }
+
+    It 'accepts Y and keeps every answer' {
+        $result = Resolve-FCSIntake -NonInteractive -Authorized 'Y' -ClientName 'Hale Family Workshop' -ContactPerson 'Jordan Hale' -ContactInfo '916-555-0142' -DeviceLabel 'PC-1' -DeviceUser 'Sam Rivera' -Location 'home-office' -Concern 'Browser popups and a slow computer' -Technician 'Nick Ulrich' -Generated ([datetime]'2026-12-11T15:30:00')
+        $result.Ok | Should -Be $true
+        $result.Intake.Location | Should -Be 'home office'
+        $result.Intake.DeviceLabel | Should -Be 'PC-1'
+        $result.Intake.Technician | Should -Be 'Nick Ulrich'
+        $result.Intake.GeneratedText | Should -Be '2026-12-11 15:30'
+        $result.Intake.AuthorizationOnFile | Should -Be $true
+    }
+
+    It 'defaults the technician when the field is left blank' {
+        $result = Resolve-FCSIntake -NonInteractive -Authorized 'yes' -ClientName 'Acme' -ContactPerson 'Pat' -DeviceLabel 'Laptop-1' -DeviceUser 'Pat' -Location 'office' -Concern 'Email' 
+        $result.Ok | Should -Be $true
+        $result.Intake.Technician | Should -Be 'Nick Ulrich'
+        $result.Intake.ContactInfo | Should -Be ''
+    }
+
+    It 'does not prompt or continue when a required answer is missing' {
+        $result = Resolve-FCSIntake -NonInteractive -Authorized 'Y' -ClientName 'Acme'
+        $result.Ok | Should -Be $false
+        $result.StopReason | Should -Be 'missing'
+    }
+}
+
+Describe 'report header' {
+    It 'prints every answer when the report is not redacted' {
+        $intake = (Resolve-FCSIntake -NonInteractive -Authorized 'Y' -ClientName 'Hale Family Workshop' -ContactPerson 'Jordan Hale' -ContactInfo '916-555-0142' -DeviceLabel 'PC-1' -DeviceUser 'Sam Rivera' -Location 'home' -Concern 'Browser popups and a slow computer' -Technician 'Nick Ulrich' -Generated ([datetime]'2026-12-11T15:30:00')).Intake
+        $text = Format-FCSHeaderText -Intake $intake -Redacted:$false
+        $text | Should -Match 'Client: Hale Family Workshop'
+        $text | Should -Match 'Contact: Jordan Hale'
+        $text | Should -Match '916-555-0142'
+        $text | Should -Match 'Device label: PC-1'
+        $text | Should -Match 'Who uses this device: Sam Rivera'
+        $text | Should -Match 'Location: home'
+        $text | Should -Match 'Signed authorization on file: Yes'
+        $text | Should -Match 'Browser popups and a slow computer'
+        $text | Should -Match 'Technician: Nick Ulrich'
+        $text | Should -Match 'Date: 2026-12-11 15:30'
+    }
+
+    It 'keeps only the device label and the date when redacted' {
+        $intake = (Resolve-FCSIntake -NonInteractive -Authorized 'Y' -ClientName 'Hale Family Workshop' -ContactPerson 'Jordan Hale' -ContactInfo 'jordan.hale@example.com' -DeviceLabel 'PC-1' -DeviceUser 'Sam Rivera' -Location 'home office' -Concern 'Browser popups and a slow computer' -Technician 'Nick Ulrich' -Generated ([datetime]'2026-12-11T15:30:00')).Intake
+        $text = Format-FCSHeaderText -Intake $intake -Redacted:$true
+        $text | Should -Match 'Device label: PC-1'
+        $text | Should -Match 'Date: 2026-12-11 15:30'
+        foreach ($secret in @('Hale','Jordan','Sam','Rivera','916','example.com','popup','Nick','Ulrich','home office','authorization')) {
+            $text | Should -Not -Match $secret
+        }
+    }
+}
+
+Describe 'report folder' {
+    It 'uses the client folder when the report is not redacted' {
+        $rel = Get-FCSReportRelative -ClientFolder 'Hale-Family' -Day '2026-12-11' -Redact:$false
+        $rel | Should -Be (Join-Path (Join-Path 'Reports' 'Hale-Family') '2026-12-11')
+    }
+
+    It 'uses a neutral redacted folder so the client name is not in the path' {
+        $rel = Get-FCSReportRelative -ClientFolder 'Hale-Family' -Day '2026-12-11' -Redact:$true
+        $rel | Should -Be (Join-Path (Join-Path 'Reports' 'redacted') '2026-12-11')
+        $rel | Should -Not -Match 'Hale'
+    }
+
+    It 'names the file with the device label and the minute' {
+        Get-FCSReportBaseName -DeviceLabel 'PC-1' -Stamp '2026-12-11_1530' | Should -Be 'FCS-Report_PC-1_2026-12-11_1530'
+    }
+
+    It 'falls back to the Desktop when the script folder cannot be written' {
+        $seen = New-Object System.Collections.Generic.List[string]
+        $create = {
+            param($Path)
+            $seen.Add($Path)
+            return ($Path -like '*Desktop*')
+        }.GetNewClosure()
+        $result = Get-FCSOutputFolder -ScriptRoot '/tmp/usb' -ClientFolder 'Hale-Family' -Day '2026-12-11' -Redact:$false -Desktop '/tmp/Desktop' -CreateDirectory $create
+        $result.FellBack | Should -Be $true
+        $result.Path | Should -Be (Join-Path '/tmp/Desktop' (Join-Path (Join-Path 'Reports' 'Hale-Family') '2026-12-11'))
+        $result.Note | Should -Match 'Desktop'
+    }
+}
+
+Describe 'redaction' {
+    It 'replaces names, serials, addresses, and paths and keeps the device label' {
+        $map = New-FCSRedactionMap -UserNames @('Jordan','Annette','Ann') -ComputerName 'HALE-OFFICE' -Domain 'HALEFAMILY' -SerialNumbers @('5CG1234ABC','To Be Filled By O.E.M.') -MacAddresses @('3C-22-FB-1A-09-44') -IpAddresses @('192.168.1.42') -ClientNames @('Hale Family') -ContactValues @('916-555-0142') -Technician 'Nick Ulrich'
+        $text = 'Device label: PC-1 Jordan on HALE-OFFICE in HALEFAMILY path C:\Users\Jordan serial 5CG1234ABC oem To Be Filled By O.E.M. mac 3c:22:fb:1a:09:44 ip 192.168.1.42 build 10.0.22631.6199 client Hale Family phone 916-555-0142 tech Nick Ulrich Annette and Ann'
+        $out = Invoke-FCSRedact -Text $text -Map $map -DeviceLabel 'PC-1'
+        $out | Should -Be 'Device label: PC-1 USER1 on PC1 in DOMAIN1 path C:\Users\USER1 serial SERIAL1 oem To Be Filled By O.E.M. mac MAC1 ip IP1 build 10.0.22631.6199 client CLIENT1 phone CONTACT1 tech TECH1 USER2 and USER3'
+    }
+
+    It 'is stable when run a second time and does not redact WORKGROUP' {
+        $map = New-FCSRedactionMap -UserNames @('Jordan') -ComputerName 'HALE-OFFICE' -Domain 'WORKGROUP'
+        $once = Invoke-FCSRedact -Text 'Jordan WORKGROUP HALE-OFFICE' -Map $map -DeviceLabel 'PC-1'
+        $twice = Invoke-FCSRedact -Text $once -Map $map -DeviceLabel 'PC-1'
+        $once | Should -Match 'WORKGROUP'
+        $once | Should -Not -Match 'Jordan'
+        $twice | Should -Be $once
+    }
+
+    It 'uses PC1 when the domain is the computer name' {
+        $map = New-FCSRedactionMap -ComputerName 'DESKTOP-ABC' -Domain 'DESKTOP-ABC' -UserNames @('Sam')
+        Invoke-FCSRedact -Text 'DESKTOP-ABC\Sam' -Map $map -DeviceLabel 'PC-1' | Should -Be 'PC1\USER1'
+    }
+}
+
+Describe 'Windows support table' {
+    It 'marks Windows 10 22H2 past regular support and mentions ESU' {
+        $s = Get-FCSWindowsSupportStatus -Caption 'Microsoft Windows 10 Pro' -DisplayVersion '22H2' -Build '19045.6456' -EditionId 'Professional' -AsOf ([datetime]'2026-12-11')
+        $s.Status | Should -Be 'Ended'
+        $s.Summary | Should -Match '2025-10-14'
+        $s.Summary | Should -Match 'ESU'
+        $s.Summary | Should -Match '2027-10-12'
+        $s.TableAsOf | Should -Be '2026-12-11'
+    }
+
+    It 'uses the Home/Pro date for Pro and the Enterprise date for Education' {
+        $pro = Get-FCSWindowsSupportStatus -Caption 'Microsoft Windows 11 Pro' -DisplayVersion '24H2' -Build '26100.1' -EditionId 'Professional' -AsOf ([datetime]'2026-12-11')
+        $proEd = Get-FCSWindowsSupportStatus -Caption 'Microsoft Windows 11 Pro Education' -DisplayVersion '24H2' -Build '26100.1' -EditionId 'ProfessionalEducation' -AsOf ([datetime]'2026-12-11')
+        $edu = Get-FCSWindowsSupportStatus -Caption 'Microsoft Windows 11 Education' -DisplayVersion '24H2' -Build '26100.1' -EditionId 'Education' -AsOf ([datetime]'2026-12-11')
+        $pro.Status | Should -Be 'Ended'
+        $proEd.Status | Should -Be 'Ended'
+        $edu.Status | Should -Be 'Supported'
+        $edu.EndDate | Should -Be '2027-10-12'
+    }
+
+    It 'treats the last update day as still in the ending window' {
+        $last = Get-FCSWindowsSupportStatus -DisplayVersion '24H2' -Build '26100' -EditionId 'Professional' -AsOf ([datetime]'2026-10-13')
+        $next = Get-FCSWindowsSupportStatus -DisplayVersion '24H2' -Build '26100' -EditionId 'Professional' -AsOf ([datetime]'2026-10-14')
+        $last.Status | Should -Be 'EndingSoon'
+        $next.Status | Should -Be 'Ended'
+    }
+
+    It 'keeps current Home and Enterprise releases and flags 26H1' {
+        $winHome = Get-FCSWindowsSupportStatus -DisplayVersion '25H2' -Build '26200.10251' -EditionId 'Core' -AsOf ([datetime]'2026-12-11')
+        $winHome.Status | Should -Be 'Supported'
+        $winHome.EndDate | Should -Be '2027-10-12'
+        $h1 = Get-FCSWindowsSupportStatus -DisplayVersion '26H1' -Build '28000.3782' -EditionId 'Professional' -AsOf ([datetime]'2026-12-11')
+        $h1.Summary | Should -Match 'new devices'
+        $old = Get-FCSWindowsSupportStatus -Caption 'Microsoft Windows 11 Enterprise' -DisplayVersion '23H2' -Build '22631.6199' -EditionId 'Enterprise' -AsOf ([datetime]'2026-12-11')
+        $old.Status | Should -Be 'Ended'
+    }
+
+    It 'does not pretend to date LTSC or an unknown release' {
+        $ltsc = Get-FCSWindowsSupportStatus -Caption 'Windows 11 Enterprise LTSC' -DisplayVersion '24H2' -Build '26100' -EditionId 'EnterpriseS' -AsOf ([datetime]'2026-12-11')
+        $ltsc.Status | Should -Be 'Unknown'
+        $ltsc.Summary | Should -Match 'LTSC'
+        $unknown = Get-FCSWindowsSupportStatus -DisplayVersion '99H2' -Build '99999' -EditionId 'Professional' -AsOf ([datetime]'2026-12-11')
+        $unknown.Status | Should -Be 'Unknown'
+        $unknown.Summary | Should -Match '2026-12-11'
+    }
+}
+
+Describe 'software flags and findings' {
+    It 'flags watched programs and does not flag JavaScript or LibreOffice' {
+        $flags = Get-FCSSoftwareFlags -Products @(
+            @{ Name = 'Java 8 Update 421'; Version = '8.0.4210.10' }
+            @{ Name = 'JavaScript Extension'; Version = '1.0' }
+            @{ Name = 'LibreOffice'; Version = '24.8' }
+            @{ Name = 'Google Chrome'; Version = '131' }
+            @{ Name = 'Chrome Remote Desktop Host'; Version = '1' }
+            @{ Name = 'TeamViewer'; Version = '15.58.4' }
+        )
+        $keys = @($flags.Notable | ForEach-Object { $_.Key })
+        $keys | Should -Contain 'Java'
+        $keys | Should -Contain 'Chrome'
+        $keys | Should -Not -Contain 'Office'
+        @($flags.Remote | ForEach-Object { $_.Key }) | Should -Contain 'TeamViewer'
+        @($flags.Remote | ForEach-Object { $_.Key }) | Should -Contain 'ChromeRemoteDesktop'
+    }
+
+    It 'writes plain-English findings' {
+        $findings = @(Get-FCSFindings ([ordered]@{
+            os = @{ Status = 'Ended'; Summary = 'Windows 11 23H2 (Home/Pro) is past its end of updates (2025-11-11).' }
+            updates = @{ Count = 2; Mode = 'offline' }
+            softwareFlags = @{ Notable = @(@{ Label = 'Java installed'; Name = 'Java 8 Update 421'; Version = '8.0.4210.10' }) }
+            remoteTools = @(@{ Name = 'TeamViewer'; Installed = $true; Running = $true; Version = '15.58.4' })
+            antivirus = @{ RealTimeProtection = $true; SignatureAgeDays = 12; Products = @('Windows Defender') }
+            firewall = @{ Profiles = @(@{ Name = 'Public'; Enabled = $true; DefaultInbound = 'Block' }) }
+            bitlocker = @{ Volumes = @(@{ Mount = 'C:'; Protection = 'Off' }) }
+            smb1 = @{ Enabled = $false }
+            rdp = @{ Enabled = $true; Nla = $false }
+            secureBoot = @{ Enabled = $true }
+            tpm = @{ Present = $true; Ready = $true }
+            screenLock = @{ EffectiveTimeoutSeconds = 600; SaverSecure = $false; InactivityTimeoutSeconds = $null }
+        }))
+        $findings -join "`n" | Should -Match 'past its end of updates'
+        $findings -join "`n" | Should -Match 'pending Windows updates'
+        $findings -join "`n" | Should -Match 'Java installed'
+        $findings -join "`n" | Should -Match 'TeamViewer present'
+        $findings -join "`n" | Should -Match 'Defender signatures are 12 days old'
+        $findings -join "`n" | Should -Match 'BitLocker off on C:'
+        $findings -join "`n" | Should -Match 'Network Level Authentication is off'
+        $findings -join "`n" | Should -Match 'Screensaver is not set to require a password'
+    }
+}
+
+Describe 'check runner' {
+    It 'records a failure and still runs the next check' {
+        $script:ran = $false
+        $result = Invoke-FCSCheckList -Quiet -IsAdmin $false -Checks @(
+            @{ Name = 'BitLocker'; RequiresAdmin = $true; AdminMessage = 'BitLocker needs an administrator window.'; Script = { $script:ran = $true } }
+            @{ Name = 'Denied'; Script = { throw 'Access is denied.' } }
+            @{ Name = 'Broken'; Script = { throw 'disk on fire' } }
+            @{ Name = 'Ok'; Script = { 'value' } }
+        )
+        $script:ran | Should -Be $false
+        $result.Log[0].Status | Should -Be 'needs admin'
+        $result.Log[1].Status | Should -Be 'needs admin'
+        $result.Log[2].Status | Should -Be 'error'
+        $result.Log[3].Status | Should -Be 'ok'
+    }
+}
+
+Describe 'published sample report' {
+    It 'drops client details from the redacted text, json, and log' {
+        $sample = Get-FCSSampleAssessment
+        $open = Export-FCSReportContent -Assessment $sample -Redact:$false
+        $shut = Export-FCSReportContent -Assessment $sample -Redact:$true
+        $open.Text | Should -Match 'Client: Hale Family Workshop'
+        $open.Text | Should -Match 'Nick Ulrich'
+        $open.Text | Should -Match 'BitLocker off on C:'
+        foreach ($blob in @($shut.Text, $shut.Log)) {
+            $blob | Should -Match 'Device label: PC-1'
+            $blob | Should -Match '2026-12-11 15:30'
+        }
+        $shut.Json | Should -Match '"deviceLabel": "PC-1"'
+        $shut.Json | Should -Match '"generated": "2026-12-11 15:30"'
+        foreach ($blob in @($shut.Text, $shut.Json, $shut.Log)) {
+            foreach ($secret in @('Hale Family','Jordan','Sam Rivera','916-555-0142','Nick Ulrich','Browser popups','HALE-OFFICE','5CG1234ABC','3C-22-FB-1A-09-44','192.168.1.42')) {
+                $blob | Should -Not -Match ([regex]::Escape($secret))
+            }
+        }
+        $parsed = $shut.Json | ConvertFrom-Json
+        @($parsed.header.PSObject.Properties.Name) | Should -Be @('deviceLabel','generated')
+        $parsed.header.deviceLabel | Should -Be 'PC-1'
+    }
+}
+
+Describe 'the script file stays read-only' {
+    It 'declares read-only behavior, a device label, and network off by default' {
+        $raw = Get-Content -LiteralPath $script:WinScript -Raw
+        $raw | Should -Match 'This script is read-only'
+        $raw | Should -Match 'signed authorization'
+        $raw | Should -Match '\$NoNetwork = \$true'
+        $raw | Should -Match 'IsInstalled=0'
+        $raw | Should -Match 'disable-interactivity'
+        $raw | Should -Not -Match 'accept-source-agreements'
+    }
+
+    It 'has no state-changing commands outside comments' {
+        $raw = Get-Content -LiteralPath $script:WinScript -Raw
+        $code = [regex]::Replace($raw, '(?s)<#.*?#>', '')
+        $kept = New-Object System.Collections.Generic.List[string]
+        foreach ($line in ($code -split "`r?`n")) {
+            if ($line -match '^\s*#') { continue }
+            $kept.Add($line)
+        }
+        $code = [string]::Join("`n", $kept.ToArray())
+        $forbidden = @(
+            '(?im)(?<![\w-])Set-[A-Za-z]'
+            '(?im)(?<![\w-])New-Item(Property)?\b'
+            '(?im)(?<![\w-])Remove-[A-Za-z]'
+            '(?im)(?<![\w-])Start-Service\b'
+            '(?im)(?<![\w-])Stop-Service\b'
+            '(?im)(?<![\w-])Restart-Service\b'
+            '(?im)(?<![\w-])Start-Process\b'
+            '(?im)(?<![\w-])Stop-Process\b'
+            '(?im)(?<![\w-])Enable-[A-Za-z]'
+            '(?im)(?<![\w-])Disable-[A-Za-z]'
+            '(?im)(?<![\w-])Invoke-Expression\b'
+            '(?im)(?<![\w-])Invoke-WebRequest\b'
+            '(?im)(?<![\w-])Invoke-RestMethod\b'
+            '(?im)(?<![\w-])Start-MpScan\b'
+            '(?im)(?<![\w-])Update-MpSignature\b'
+            '(?im)\breg(\.exe)?\s+add\b'
+            '(?im)\bnetsh\b[^\r\n]*\bset\b'
+            '(?im)\bwinget(\.exe)?\s+(install|upgrade|uninstall)\b'
+            '(?im)\bcurl\b'
+            '(?im)\bwget\b'
+        )
+        foreach ($pattern in $forbidden) {
+            $code | Should -Not -Match $pattern
+        }
+        @($kept | Where-Object { $_ -match 'Out-File' }).Count | Should -Be 1
+    }
+
+    It 'matches the published SHA256' {
+        $sums = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\SHA256SUMS') -Raw
+        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $script:WinScript).Hash.ToLower()
+        $sums | Should -Match $hash
+        $readme = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\README.md') -Raw
+        $readme | Should -Match $hash
+    }
+}
+
+Describe 'running the script' {
+    It 'exits before checks when authorization is N and writes nothing' {
+        $before = Test-Path (Join-Path (Split-Path $script:WinScript -Parent) 'Reports')
+        $output = & pwsh -NoProfile -File $script:WinScript -NonInteractive -Authorized N *>&1 | Out-String
+        $LASTEXITCODE | Should -Be 2
+        $output | Should -Match 'signed client authorization'
+        $output | Should -Not -Match 'Step 1 of'
+        $after = Test-Path (Join-Path (Split-Path $script:WinScript -Parent) 'Reports')
+        $after | Should -Be $before
+    }
+
+    It 'does not write a report on a non-Windows host even when authorization is Y' {
+        $onWindows = $false
+        if ($PSVersionTable.PSVersion.Major -ge 6) { $onWindows = [bool]$IsWindows }
+        if ($onWindows) { return }
+        $output = & pwsh -NoProfile -File $script:WinScript -NonInteractive -Authorized Y -ClientName 'Hale Family' -ContactPerson 'Jordan Hale' -DeviceLabel 'PC-1' -DeviceUser 'Sam Rivera' -Location home -Concern 'popups' *>&1 | Out-String
+        $LASTEXITCODE | Should -Be 2
+        $output | Should -Match 'This script is for Windows'
+        $output | Should -Not -Match 'Step 1 of'
+        Test-Path (Join-Path (Split-Path $script:WinScript -Parent) 'Reports') | Should -Be $false
+    }
+}

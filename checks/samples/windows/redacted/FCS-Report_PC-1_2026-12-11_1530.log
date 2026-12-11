@@ -1,0 +1,23 @@
+============================================================
+Folsom Cyber Shield - read-only assessment
+============================================================
+Device label: PC-1
+Date: 2026-12-11 15:30
+Folsom Cyber Shield assessment log
+A failing check is recorded here and the run continues.
+
+[ok] Operating system
+[ok] Pending Windows updates
+[ok] Installed software
+[skipped] winget | winget was not run. Network queries are off by default.
+[ok] Antivirus
+[ok] Firewall
+[ok] BitLocker
+[ok] Local administrators
+[ok] Screen lock
+[ok] Remote-access tools
+[ok] SMBv1
+[ok] Remote Desktop
+[ok] Secure Boot
+[ok] TPM
+[ok] Startup programs

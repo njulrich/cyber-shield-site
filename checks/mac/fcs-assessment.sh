@@ -1,0 +1,1246 @@
+#!/bin/bash
+# Folsom Cyber Shield read-only assessment for a Mac.
+# Runs on macOS /bin/bash 3.2 and on /bin/zsh (zsh is switched to sh mode).
+# It does not change settings. The only write is the report folder.
+# Run only with a signed client authorization on file.
+#
+# This comment lists commands the script does not run: defaults write,
+# launchctl load, softwareupdate --install, fdesetup enable, sudo, rm.
+
+if [ -n "${ZSH_VERSION:-}" ]; then
+  case ${ZSH_EVAL_CONTEXT:-} in
+    *:file*) ;;
+    *) emulate sh ;;
+  esac
+fi
+
+set -u
+set -o pipefail
+
+PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+
+FCS_AUTH_MSG='This assessment was not run. Folsom Cyber Shield needs a signed client authorization on file before any check. No report was written.'
+
+FCS_CLIENT=''
+FCS_CONTACT=''
+FCS_INFO=''
+FCS_LABEL=''
+FCS_USER=''
+FCS_LOCATION_RAW=''
+FCS_LOCATION=''
+FCS_AUTH=''
+FCS_CONCERN=''
+FCS_TECH=''
+FCS_REDACT=0
+FCS_NO_NETWORK=1
+FCS_NONINTERACTIVE=0
+FCS_DAY=''
+FCS_STAMP=''
+FCS_GENERATED=''
+FCS_SAVE_NOTE=''
+FCS_FINDINGS=''
+FCS_LOG=''
+FCS_COMPUTER=''
+FCS_SERIAL=''
+FCS_OS_TEXT=''
+FCS_ADMINS=''
+
+fcs_usage() {
+  printf '%s\n' 'Folsom Cyber Shield read-only macOS assessment.' \
+    'Run: bash fcs-assessment.sh' \
+    'Or:  zsh fcs-assessment.sh' \
+    'Optional: --client --contact --contact-info --label --device-user' \
+    '--location --authorized Y --concern --technician --redact' \
+    '--allow-network --noninteractive'
+}
+
+fcs_valid_label() {
+  case "$1" in
+    ''|*[!A-Za-z0-9._-]*) return 1 ;;
+  esac
+  case "$1" in
+    [A-Za-z0-9]*[A-Za-z0-9]) ;;
+    *) return 1 ;;
+  esac
+  n=$(printf '%s' "$1" | wc -c | awk '{print $1}')
+  [ "$n" -ge 2 ] && [ "$n" -le 40 ]
+}
+
+fcs_safe_client() {
+  printf '%s' "$1" | awk '
+    {
+      s = $0
+      gsub(/[\\\/:*?"<>|]/, "-", s)
+      gsub(/[[:space:]]+/, "-", s)
+      gsub(/[^A-Za-z0-9._-]/, "", s)
+      gsub(/-+/, "-", s)
+      gsub(/\.\.+/, ".", s)
+      sub(/^[-._]+/, "", s)
+      sub(/[-._]+$/, "", s)
+      if (length(s) > 60) s = substr(s, 1, 60)
+      sub(/[-._]+$/, "", s)
+      low = tolower(s)
+      if (low == "con" || low == "prn" || low == "aux" || low == "nul") s = s "-client"
+      print s
+    }
+  '
+}
+
+fcs_norm_yesno() {
+  v=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  case "$v" in
+    y|yes|true|1) printf 'yes' ;;
+    n|no|false|0) printf 'no' ;;
+    *) printf 'invalid' ;;
+  esac
+}
+
+fcs_norm_location() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | awk '
+    {
+      gsub(/-/, " ")
+      gsub(/[[:space:]]+/, " ")
+      sub(/^ /, "")
+      sub(/ $/, "")
+      if ($0 == "homeoffice") $0 = "home office"
+      if ($0 == "home" || $0 == "office" || $0 == "home office") print $0
+    }
+  '
+}
+
+fcs_prompt() {
+  # $1 prompt. Prints the answer. Empty if noninteractive.
+  if [ "$FCS_NONINTERACTIVE" -eq 1 ]; then
+    printf ''
+    return 0
+  fi
+  printf '%s' "$1" >&2
+  IFS= read -r reply || reply=''
+  printf '%s' "$reply"
+}
+
+fcs_banner() {
+  printf '%s\n' \
+    '============================================================' \
+    'Folsom Cyber Shield - read-only assessment' \
+    '============================================================' \
+    'This script is read-only. It does not change settings,' \
+    'install software, start or stop services, or send this' \
+    'report anywhere.' \
+    '' \
+    'Run this only with the client'"'"'s signed authorization.' \
+    'If that authorization is not on file, the script stops' \
+    'before it reads the Mac.' \
+    '' \
+    'Reports are saved next to this script, under Reports/' \
+    '(on the USB drive, if that is where the script is running).' \
+    'If that folder cannot be written, the report is saved on' \
+    'the Desktop instead, and the script says so.'
+  if [ "$FCS_REDACT" -eq 1 ]; then
+    printf '%s\n' '' \
+      'Redacted report: client and contact details are left out.' \
+      'The file is stored under Reports/redacted so the folder' \
+      'name does not contain the client name. The device label' \
+      'and the date are kept.'
+  fi
+  if [ "$FCS_NO_NETWORK" -eq 1 ]; then
+    printf '%s\n' '' \
+      'Network queries are OFF (the default). softwareupdate -l' \
+      'will not run. Nothing is installed or uploaded.'
+  else
+    printf '%s\n' '' \
+      'Network queries are ON for a softwareupdate list only.' \
+      'Nothing is installed or uploaded.'
+  fi
+  printf '%s\n' '============================================================'
+}
+
+fcs_refuse() {
+  printf '%s\n' "$FCS_AUTH_MSG"
+  exit 2
+}
+
+fcs_resolve_intake() {
+  if [ -n "$FCS_AUTH" ]; then
+    ans=$(fcs_norm_yesno "$FCS_AUTH")
+    if [ "$ans" = "no" ]; then
+      fcs_refuse
+    fi
+    if [ "$ans" = "invalid" ]; then
+      printf '%s\n' 'Signed authorization must be Y or N.'
+      exit 2
+    fi
+  fi
+
+  if [ -z "$FCS_CLIENT" ]; then
+    FCS_CLIENT=$(fcs_prompt 'Client or company name: ')
+  fi
+  if [ -z "$FCS_CLIENT" ]; then
+    printf '%s\n' 'A client or company name is required. Pass --client, or run without --noninteractive to be asked.'
+    exit 2
+  fi
+
+  if [ -z "$FCS_CONTACT" ]; then
+    FCS_CONTACT=$(fcs_prompt 'Contact person: ')
+  fi
+  if [ -z "$FCS_CONTACT" ]; then
+    printf '%s\n' 'A contact person is required. Pass --contact, or run without --noninteractive to be asked.'
+    exit 2
+  fi
+
+  if [ -z "$FCS_INFO" ] && [ "$FCS_NONINTERACTIVE" -eq 0 ]; then
+    FCS_INFO=$(fcs_prompt 'Contact phone or email (optional, Enter to skip): ')
+  fi
+
+  if [ -z "$FCS_LABEL" ]; then
+    FCS_LABEL=$(fcs_prompt 'Device label (for example Mac-1 or Laptop-1): ')
+  fi
+  if ! fcs_valid_label "$FCS_LABEL"; then
+    printf '%s\n' 'Device label must be 2-40 letters, numbers, dots, underscores, or hyphens (for example Mac-1, Laptop-1, PC-1).'
+    exit 2
+  fi
+
+  if [ -z "$FCS_USER" ]; then
+    FCS_USER=$(fcs_prompt 'Who uses this device: ')
+  fi
+  if [ -z "$FCS_USER" ]; then
+    printf '%s\n' 'Who uses this device is required. Pass --device-user, or run without --noninteractive to be asked.'
+    exit 2
+  fi
+
+  if [ -z "$FCS_LOCATION" ]; then
+    if [ -n "$FCS_LOCATION_RAW" ]; then
+      FCS_LOCATION=$(fcs_norm_location "$FCS_LOCATION_RAW")
+    elif [ "$FCS_NONINTERACTIVE" -eq 0 ]; then
+      FCS_LOCATION=$(fcs_norm_location "$(fcs_prompt 'Location (home, home office, or office): ')")
+    fi
+  fi
+  if [ -z "$FCS_LOCATION" ]; then
+    printf '%s\n' 'Location must be home, home office, or office.'
+    exit 2
+  fi
+
+  if [ -z "$FCS_AUTH" ]; then
+    if [ "$FCS_NONINTERACTIVE" -eq 1 ]; then
+      printf '%s\n' 'Signed authorization must be Y or N. No check was run.'
+      exit 2
+    fi
+    FCS_AUTH=$(fcs_prompt 'Signed authorization on file? (Y/N): ')
+    ans=$(fcs_norm_yesno "$FCS_AUTH")
+    if [ "$ans" = "no" ]; then
+      fcs_refuse
+    fi
+    if [ "$ans" != "yes" ]; then
+      printf '%s\n' 'Signed authorization must be Y or N. No check was run.'
+      exit 2
+    fi
+  fi
+
+  if [ -z "$FCS_CONCERN" ]; then
+    FCS_CONCERN=$(fcs_prompt "Client's main concern: ")
+  fi
+  if [ -z "$FCS_CONCERN" ]; then
+    printf '%s\n' "The client's main concern is required. Pass --concern, or run without --noninteractive to be asked."
+    exit 2
+  fi
+
+  if [ -z "$FCS_TECH" ]; then
+    if [ "$FCS_NONINTERACTIVE" -eq 1 ]; then
+      FCS_TECH='Nick Ulrich'
+    else
+      typed=$(fcs_prompt 'Technician name [Nick Ulrich]: ')
+      if [ -z "$typed" ]; then
+        FCS_TECH='Nick Ulrich'
+      else
+        FCS_TECH=$typed
+      fi
+    fi
+  fi
+
+  FCS_DAY=$(date +%Y-%m-%d)
+  FCS_STAMP=$(date +%Y-%m-%d_%H%M)
+  FCS_GENERATED=$(date '+%Y-%m-%d %H:%M')
+}
+
+fcs_header() {
+  printf '%s\n' \
+    '============================================================' \
+    'Folsom Cyber Shield - read-only assessment' \
+    '============================================================'
+  if [ "$FCS_REDACT" -eq 1 ]; then
+    printf '%s\n' "Device label: $FCS_LABEL" "Date: $FCS_GENERATED"
+  else
+    printf '%s\n' \
+      "Client: $FCS_CLIENT" \
+      "Contact: $FCS_CONTACT"
+    if [ -n "$FCS_INFO" ]; then
+      printf '%s\n' "Contact phone or email: $FCS_INFO"
+    else
+      printf '%s\n' 'Contact phone or email: (not given)'
+    fi
+    printf '%s\n' \
+      "Device label: $FCS_LABEL" \
+      "Who uses this device: $FCS_USER" \
+      "Location: $FCS_LOCATION" \
+      'Signed authorization on file: Yes' \
+      "Client main concern: $FCS_CONCERN" \
+      "Technician: $FCS_TECH" \
+      "Date: $FCS_GENERATED"
+  fi
+  if [ -n "$FCS_SAVE_NOTE" ]; then
+    printf '%s\n' "$FCS_SAVE_NOTE"
+  fi
+}
+
+fcs_json_escape() {
+  printf '%s' "$1" | awk '
+    BEGIN { ORS = "" }
+    {
+      gsub(/\\/, "\\\\")
+      gsub(/"/, "\\\"")
+      gsub(/\t/, "\\t")
+      gsub(/\r/, "")
+      if (NR > 1) printf "\\n"
+      printf "%s", $0
+    }
+  '
+}
+
+fcs_redact() {
+  awk '
+    function repl(s, token, placeholder, minlen,   tlen, out, pos, before, after, ls, lt) {
+      if (token == "" || length(token) < minlen) return s
+      tlen = length(token)
+      out = ""
+      while (length(s) > 0) {
+        ls = tolower(s)
+        lt = tolower(token)
+        pos = index(ls, lt)
+        if (pos == 0) return out s
+        before = ""
+        after = ""
+        if (pos > 1) before = substr(s, pos - 1, 1)
+        if (pos + tlen - 1 < length(s)) after = substr(s, pos + tlen, 1)
+        if ((before == "" || before !~ /[A-Za-z0-9]/) && (after == "" || after !~ /[A-Za-z0-9]/)) {
+          out = out substr(s, 1, pos - 1) placeholder
+          s = substr(s, pos + tlen)
+        } else {
+          out = out substr(s, 1, pos)
+          s = substr(s, pos + 1)
+        }
+      }
+      return out
+    }
+    function add_token(kind, token,   nforms, i, hex, key, ph, c, p, t) {
+      if (token == "" || length(token) < 2) return
+      if (tolower(token) ~ /^(user|pc|domain|serial|mac|ip|client|contact|tech)[0-9]+$/) return
+      if (kind == "serial") {
+        t = tolower(token)
+        if (length(token) < 5) return
+        if (t == "to be filled by o.e.m." || t == "default string" || t == "none") return
+        if (t ~ /^0+$/) return
+      }
+      if (kind == "domain" && tolower(token) == "workgroup") return
+      key = kind "|" tolower(token)
+      if (kind == "mac") {
+        hex = ""
+        for (i = 1; i <= length(token); i++) {
+          c = substr(token, i, 1)
+          if (c ~ /[0-9A-Fa-f]/) hex = hex toupper(c)
+        }
+        if (length(hex) != 12) return
+        key = "mac|" hex
+      }
+      if (key in seen) return
+      if (kind == "computer") ph = "PC1"
+      else if (kind == "domain") ph = "DOMAIN1"
+      else if (kind == "user") { ph = "USER" user_n; user_n++ }
+      else if (kind == "client") { ph = "CLIENT" client_n; client_n++ }
+      else if (kind == "contact") { ph = "CONTACT" contact_n; contact_n++ }
+      else if (kind == "tech") { ph = "TECH" tech_n; tech_n++ }
+      else if (kind == "serial") { ph = "SERIAL" serial_n; serial_n++ }
+      else if (kind == "mac") { ph = "MAC" mac_n; mac_n++ }
+      else if (kind == "ip") { ph = "IP" ip_n; ip_n++ }
+      else return
+      seen[key] = ph
+      nforms = 1
+      formv[1] = token
+      if (kind == "mac") {
+        dash = ""
+        colon = ""
+        for (i = 0; i < 6; i++) {
+          p = substr(hex, i * 2 + 1, 2)
+          if (i > 0) { dash = dash "-"; colon = colon ":" }
+          dash = dash p
+          colon = colon p
+        }
+        formv[1] = dash
+        formv[2] = colon
+        formv[3] = tolower(dash)
+        formv[4] = tolower(colon)
+        nforms = 4
+      }
+      for (i = 1; i <= nforms; i++) {
+        tn++
+        tok_s[tn] = formv[i]
+        tok_p[tn] = ph
+        tok_o[tn] = tn
+      }
+    }
+    function split_lines(var,   n, i) {
+      n = split(ENVIRON[var], parts, "\n")
+      for (i = 1; i <= n; i++) if (parts[i] != "") add_token(kind_for[var], parts[i])
+    }
+    function sort_tokens(i, j, ts, tp, to) {
+      for (i = 1; i <= tn; i++) {
+        for (j = i + 1; j <= tn; j++) {
+          if (length(tok_s[j]) > length(tok_s[i])) {
+            ts = tok_s[i]; tok_s[i] = tok_s[j]; tok_s[j] = ts
+            tp = tok_p[i]; tok_p[i] = tok_p[j]; tok_p[j] = tp
+            to = tok_o[i]; tok_o[i] = tok_o[j]; tok_o[j] = to
+          }
+        }
+      }
+    }
+    function apply_tokens(s,   i) {
+      for (i = 1; i <= tn; i++) s = repl(s, tok_s[i], tok_p[i], 2)
+      return s
+    }
+    function user_ph(name,   key) {
+      key = "user|" tolower(name)
+      if (!(key in seen)) add_token("user", name)
+      key = "user|" tolower(name)
+      if (key in seen) return seen[key]
+      return name
+    }
+    function apply_paths(s,   key, pos, start, i, name, ph, out, low, c) {
+      out = ""
+      while (1) {
+        low = tolower(s)
+        pos = index(low, "\\users\\")
+        if (pos == 0) break
+        start = pos + 7
+        i = start
+        while (i <= length(s)) {
+          c = substr(s, i, 1)
+          if (c == "\\" || c == "/" || c == " " || c == "\t") break
+          i++
+        }
+        name = substr(s, start, i - start)
+        if (tolower(name) ~ /^user[0-9]+$/) {
+          out = out substr(s, 1, i - 1)
+          s = substr(s, i)
+          continue
+        }
+        ph = user_ph(name)
+        out = out substr(s, 1, start - 1) ph
+        s = substr(s, i)
+      }
+      s = out s
+      out = ""
+      while (1) {
+        pos = index(s, "/Users/")
+        if (pos == 0) pos = index(s, "/users/")
+        if (pos == 0) break
+        start = pos + 7
+        i = start
+        while (i <= length(s)) {
+          c = substr(s, i, 1)
+          if (c == "/" || c == " " || c == "\t") break
+          i++
+        }
+        name = substr(s, start, i - start)
+        if (tolower(name) ~ /^user[0-9]+$/) {
+          out = out substr(s, 1, i - 1)
+          s = substr(s, i)
+          continue
+        }
+        ph = user_ph(name)
+        out = out substr(s, 1, start - 1) ph
+        s = substr(s, i)
+      }
+      return out s
+    }
+    function is_ipv4(s,   n, a, i, v) {
+      n = split(s, a, ".")
+      if (n != 4) return 0
+      for (i = 1; i <= 4; i++) {
+        if (a[i] !~ /^[0-9]+$/) return 0
+        v = a[i] + 0
+        if (v < 0 || v > 255) return 0
+      }
+      return 1
+    }
+    function apply_ipv4(s,   out, i, c, start, cand, ph, key) {
+      out = ""
+      i = 1
+      while (i <= length(s)) {
+        c = substr(s, i, 1)
+        if (c ~ /[0-9]/) {
+          start = i
+          while (i <= length(s) && substr(s, i, 1) ~ /[0-9.]/) i++
+          cand = substr(s, start, i - start)
+          while (length(cand) > 0 && substr(cand, length(cand), 1) == ".") cand = substr(cand, 1, length(cand) - 1)
+          if (is_ipv4(cand)) {
+            key = "ip|" cand
+            if (!(key in seen)) add_token("ip", cand)
+            ph = seen["ip|" cand]
+            if (ph == "") ph = cand
+            out = out ph
+          } else out = out substr(s, start, i - start)
+        } else {
+          out = out c
+          i++
+        }
+      }
+      return out
+    }
+    function is_mac(s) {
+      return tolower(s) ~ /^[0-9a-f][0-9a-f][:-][0-9a-f][0-9a-f][:-][0-9a-f][0-9a-f][:-][0-9a-f][0-9a-f][:-][0-9a-f][0-9a-f][:-][0-9a-f][0-9a-f]$/
+    }
+    function apply_macs(s,   out, i, c, start, cand, ph, key, hex, j, ch) {
+      out = ""
+      i = 1
+      while (i <= length(s)) {
+        c = substr(s, i, 1)
+        if (c ~ /[0-9A-Fa-f]/) {
+          start = i
+          while (i <= length(s) && substr(s, i, 1) ~ /[0-9A-Fa-f:-]/) i++
+          cand = substr(s, start, i - start)
+          if (is_mac(cand)) {
+            hex = ""
+            for (j = 1; j <= length(cand); j++) {
+              ch = substr(cand, j, 1)
+              if (ch ~ /[0-9A-Fa-f]/) hex = hex toupper(ch)
+            }
+            key = "mac|" hex
+            if (!(key in seen)) add_token("mac", cand)
+            ph = seen[key]
+            if (ph == "") ph = cand
+            out = out ph
+          } else out = out cand
+        } else {
+          out = out c
+          i++
+        }
+      }
+      return out
+    }
+    BEGIN {
+      user_n = 1; client_n = 1; contact_n = 1; tech_n = 1
+      serial_n = 1; mac_n = 1; ip_n = 1; tn = 0
+      label = ENVIRON["FCS_LABEL"]
+      if (ENVIRON["FCS_COMPUTER"] != "") add_token("computer", ENVIRON["FCS_COMPUTER"])
+      if (ENVIRON["FCS_DOMAIN"] != "") {
+        if (tolower(ENVIRON["FCS_DOMAIN"]) != tolower(ENVIRON["FCS_COMPUTER"])) add_token("domain", ENVIRON["FCS_DOMAIN"])
+      }
+      kind_for["FCS_USERS"] = "user"
+      kind_for["FCS_CLIENTS"] = "client"
+      kind_for["FCS_CONTACTS"] = "contact"
+      kind_for["FCS_SERIALS"] = "serial"
+      kind_for["FCS_MACS"] = "mac"
+      kind_for["FCS_IPS"] = "ip"
+      split_lines("FCS_USERS")
+      split_lines("FCS_CLIENTS")
+      split_lines("FCS_CONTACTS")
+      split_lines("FCS_SERIALS")
+      split_lines("FCS_MACS")
+      split_lines("FCS_IPS")
+      if (ENVIRON["FCS_TECH"] != "") add_token("tech", ENVIRON["FCS_TECH"])
+      sort_tokens()
+    }
+    {
+      line = $0
+      if (label != "") line = repl(line, label, "___FCSLABEL0___", 1)
+      line = apply_tokens(line)
+      line = apply_paths(line)
+      line = apply_macs(line)
+      line = apply_ipv4(line)
+      if (label != "") {
+        line = repl(line, "___FCSLABEL0___", label, 1)
+      }
+      print line
+    }
+  '
+}
+
+fcs_prepare_dir() {
+  # Only the report folder is created. $1 is Reports/... under the script or Desktop.
+  mkdir -p -- "$1"
+}
+
+fcs_write_file() {
+  # $1 is a report file path. $2 is the file text.
+  printf '%s\n' "$2" > "$1"
+}
+
+fcs_capture() {
+  CAP_RC=0
+  CAP_OUT=$("$@" 2>&1) || CAP_RC=$?
+}
+
+fcs_have() {
+  command -v "$1" >/dev/null 2>&1
+}
+
+fcs_log() {
+  # $1 status, $2 name, $3 message
+  if [ -n "${3:-}" ]; then
+    FCS_LOG="${FCS_LOG}[$1] $2 | $3
+"
+  else
+    FCS_LOG="${FCS_LOG}[$1] $2
+"
+  fi
+}
+
+fcs_finding() {
+  FCS_FINDINGS="${FCS_FINDINGS}- $1
+"
+}
+
+fcs_step() {
+  STEP_N=$((STEP_N + 1))
+  printf '\nStep %s of %s: %s\n' "$STEP_N" "$STEP_TOTAL" "$1"
+  printf '  %s\n' "$2"
+  printf '  Reading only. Nothing is changed.\n'
+}
+
+fcs_result() {
+  printf '  Result: %s\n' "$1"
+}
+
+fcs_pick() {
+  printf '%s\n' "$1" | awk -v key="$2" '
+    {
+      line = $0
+      sub(/^[ \t]+/, "", line)
+      n = index(line, ":")
+      if (n <= 1) next
+      k = substr(line, 1, n - 1)
+      if (k == key) {
+        v = substr(line, n + 1)
+        sub(/^[ \t]+/, "", v)
+        print v
+        exit
+      }
+    }
+  '
+}
+
+fcs_flag_name() {
+  # Prints a flag label if the app name is one we watch. Empty otherwise.
+  printf '%s' "$1" | awk '
+    {
+      n = $0
+      l = tolower(n)
+      if (l ~ /(^|[^a-z])java([^a-z]|$)/ || l ~ /(^|[^a-z])jre([^a-z]|$)/ || l ~ /(^|[^a-z])jdk([^a-z]|$)/) { print "Java installed"; exit }
+      if (l ~ /adobe acrobat/ || l ~ /acrobat reader/ || l ~ /adobe reader/) { print "Adobe Reader or Acrobat installed"; exit }
+      if (l ~ /google chrome/) { print "Google Chrome installed"; exit }
+      if (l ~ /microsoft edge/) { print "Microsoft Edge installed"; exit }
+      if (l ~ /firefox/) { print "Mozilla Firefox installed"; exit }
+      if (l ~ /microsoft 365/ || l ~ /microsoft office/) { print "Microsoft 365 or Office installed"; exit }
+      if (l ~ /(^|[^a-z])zoom([^a-z]|$)/) { print "Zoom installed"; exit }
+      if (l ~ /7-zip/) { print "7-Zip installed"; exit }
+      if (l ~ /anydesk/) { print "AnyDesk present"; exit }
+      if (l ~ /teamviewer/) { print "TeamViewer present"; exit }
+      if (l ~ /screenconnect/ || l ~ /connectwise/) { print "ConnectWise or ScreenConnect present"; exit }
+      if (l ~ /splashtop/) { print "Splashtop present"; exit }
+      if (l ~ /rustdesk/) { print "RustDesk present"; exit }
+      if (l ~ /logmein/) { print "LogMeIn present"; exit }
+      if (l ~ /vnc/) { print "VNC present"; exit }
+      if (l ~ /chrome remote desktop/ || l ~ /chromoting/) { print "Chrome Remote Desktop present"; exit }
+    }
+  '
+}
+
+fcs_check_os() {
+  fcs_step 'macOS version and hardware' 'Version, model, and serial from system_profiler. Specific fields only.'
+  if ! fcs_have system_profiler; then
+    FCS_OS_TEXT='system_profiler is not on this computer.'
+    fcs_log skipped 'macOS version and hardware' "$FCS_OS_TEXT"
+    fcs_result 'skipped (system_profiler is not on this computer)'
+    return
+  fi
+  fcs_capture system_profiler SPSoftwareDataType SPHardwareDataType -detailLevel mini
+  if [ "$CAP_RC" -ne 0 ]; then
+    FCS_OS_TEXT=$CAP_OUT
+    fcs_log error 'macOS version and hardware' 'system_profiler did not succeed.'
+    fcs_result 'error (recorded, continuing)'
+    return
+  fi
+  ver=$(fcs_pick "$CAP_OUT" 'System Version')
+  FCS_COMPUTER=$(fcs_pick "$CAP_OUT" 'Computer Name')
+  model=$(fcs_pick "$CAP_OUT" 'Model Name')
+  chip=$(fcs_pick "$CAP_OUT" 'Chip')
+  mem=$(fcs_pick "$CAP_OUT" 'Memory')
+  FCS_SERIAL=$(fcs_pick "$CAP_OUT" 'Serial Number (system)')
+  user_shown=$(fcs_pick "$CAP_OUT" 'User Name')
+  FCS_OS_TEXT="System version: $ver
+Model: $model
+Chip: $chip
+Memory: $mem
+Computer name: $FCS_COMPUTER
+User name: $user_shown
+Serial number: $FCS_SERIAL"
+  fcs_log ok 'macOS version and hardware' ''
+  fcs_result "$ver"
+}
+
+fcs_check_updates() {
+  fcs_step 'Pending Apple updates' 'softwareupdate -l lists updates. It does not install them.'
+  if [ "$FCS_NO_NETWORK" -eq 1 ]; then
+    FCS_UPDATE_TEXT='Skipped. Network is off by default. Pass --allow-network to list Apple updates. That list does not install them.'
+    fcs_log skipped 'Pending Apple updates' 'network is off by default'
+    fcs_result 'skipped (network is off by default)'
+    return
+  fi
+  if ! fcs_have softwareupdate; then
+    FCS_UPDATE_TEXT='softwareupdate is not on this computer.'
+    fcs_log skipped 'Pending Apple updates' "$FCS_UPDATE_TEXT"
+    fcs_result 'skipped'
+    return
+  fi
+  printf '  This can take several minutes. Nothing is installed.\n'
+  fcs_capture softwareupdate -l
+  FCS_UPDATE_TEXT=$CAP_OUT
+  if [ "$CAP_RC" -ne 0 ]; then
+    fcs_log error 'Pending Apple updates' 'softwareupdate -l did not succeed.'
+    fcs_result 'error (recorded, continuing)'
+    return
+  fi
+  fcs_log ok 'Pending Apple updates' ''
+  if printf '%s' "$CAP_OUT" | grep -q 'No new software'; then
+    fcs_result 'No pending Apple updates.'
+  else
+    fcs_finding 'There are pending Apple updates (list only).'
+    fcs_result 'Pending updates were listed. See the report.'
+  fi
+}
+
+fcs_check_filevault() {
+  fcs_step 'FileVault' 'Whether the disk is encrypted. Status only.'
+  if ! fcs_have fdesetup; then
+    FCS_FV_TEXT='fdesetup is not on this computer.'
+    fcs_log skipped 'FileVault' "$FCS_FV_TEXT"
+    fcs_result 'skipped'
+    return
+  fi
+  fcs_capture fdesetup status
+  FCS_FV_TEXT=$CAP_OUT
+  if [ "$CAP_RC" -ne 0 ]; then
+    fcs_log error 'FileVault' 'fdesetup status did not succeed.'
+    fcs_result 'error (recorded, continuing)'
+    return
+  fi
+  fcs_log ok 'FileVault' ''
+  case "$CAP_OUT" in
+    *Off*|*off*) fcs_finding 'FileVault is off.'; fcs_result 'FileVault is off.' ;;
+    *On*|*on*) fcs_result 'FileVault is on.' ;;
+    *) fcs_result 'See the report.' ;;
+  esac
+}
+
+fcs_check_firewall() {
+  fcs_step 'Firewall and stealth mode' 'Reads the firewall state. Does not change it.'
+  fw=/usr/libexec/ApplicationFirewall/socketfilterfw
+  if [ ! -x "$fw" ]; then
+    FCS_FW_TEXT='The firewall status tool is not on this computer.'
+    fcs_log skipped 'Firewall and stealth mode' "$FCS_FW_TEXT"
+    fcs_result 'skipped'
+    return
+  fi
+  fcs_capture "$fw" --getglobalstate
+  state=$CAP_OUT
+  fcs_capture "$fw" --getstealthmode
+  stealth=$CAP_OUT
+  FCS_FW_TEXT="Global: $state
+Stealth: $stealth"
+  fcs_log ok 'Firewall and stealth mode' ''
+  case "$state" in
+    *disabled*|*Disabled*) fcs_finding 'The firewall is off.' ;;
+  esac
+  case "$stealth" in
+    *disabled*|*Disabled*) fcs_finding 'Firewall stealth mode is off.' ;;
+  esac
+  fcs_result 'See the report.'
+}
+
+fcs_check_gatekeeper() {
+  fcs_step 'Gatekeeper and SIP' 'Whether app checks and System Integrity Protection are on.'
+  gk='spctl is not on this computer.'
+  sip='csrutil is not on this computer.'
+  if fcs_have spctl; then
+    fcs_capture spctl --status
+    gk=$CAP_OUT
+    case "$CAP_OUT" in
+      *disabled*) fcs_finding 'Gatekeeper assessments are disabled.' ;;
+    esac
+  fi
+  if fcs_have csrutil; then
+    fcs_capture csrutil status
+    sip=$CAP_OUT
+    case "$CAP_OUT" in
+      *disabled*) fcs_finding 'System Integrity Protection is disabled.' ;;
+    esac
+  fi
+  FCS_GK_TEXT="Gatekeeper: $gk
+SIP: $sip"
+  fcs_log ok 'Gatekeeper and SIP' ''
+  fcs_result 'See the report.'
+}
+
+fcs_check_screen() {
+  fcs_step 'Screen lock' 'Screensaver idle time and whether a password is required.'
+  idle=$(defaults -currentHost read com.apple.screensaver idleTime 2>/dev/null || true)
+  ask=$(defaults read com.apple.screensaver askForPassword 2>/dev/null || true)
+  delay=$(defaults read com.apple.screensaver askForPasswordDelay 2>/dev/null || true)
+  FCS_SCREEN_TEXT="Screensaver idleTime seconds: ${idle:-not set}
+askForPassword: ${ask:-not set}
+askForPasswordDelay seconds: ${delay:-not set}"
+  fcs_log ok 'Screen lock' ''
+  if [ -z "$idle" ] || [ "$idle" = "0" ]; then
+    fcs_finding 'Screen lock does not look configured.'
+    fcs_result 'Screen lock does not look configured.'
+  elif [ "$ask" = "0" ]; then
+    fcs_finding 'Screensaver is not set to require a password.'
+    fcs_result 'Password on wake is off.'
+  else
+    fcs_result 'See the report.'
+  fi
+}
+
+fcs_check_admins() {
+  fcs_step 'Administrator accounts' 'Reads the admin group. Does not change membership.'
+  if ! fcs_have dscl; then
+    FCS_ADMINS='dscl is not on this computer.'
+    fcs_log skipped 'Administrator accounts' "$FCS_ADMINS"
+    fcs_result 'skipped'
+    return
+  fi
+  fcs_capture dscl . -read /Groups/admin GroupMembership
+  if [ "$CAP_RC" -ne 0 ]; then
+    FCS_ADMINS=$CAP_OUT
+    fcs_log error 'Administrator accounts' 'The admin group could not be read.'
+    fcs_result 'error (recorded, continuing)'
+    return
+  fi
+  FCS_ADMINS=$CAP_OUT
+  fcs_log ok 'Administrator accounts' ''
+  fcs_result 'Admin group was read.'
+}
+
+fcs_check_apps() {
+  fcs_step 'Installed applications' 'Names and versions from application bundles.'
+  FCS_APPS=''
+  FCS_APP_JSON=''
+  first=1
+  app_list=''
+  for dir in /Applications "$HOME/Applications"; do
+    if [ -d "$dir" ]; then
+      found=$(find "$dir" -maxdepth 2 -name '*.app' -type d 2>/dev/null || true)
+      if [ -n "$found" ]; then
+        app_list="${app_list}${found}
+"
+      fi
+    fi
+  done
+  saved_ifs=$IFS
+  IFS='
+'
+  for app in $app_list; do
+    [ -n "$app" ] || continue
+    [ -d "$app" ] || continue
+    name=$(basename "$app" .app)
+    ver=''
+    plist="$app/Contents/Info.plist"
+    if [ -f "$plist" ]; then
+      ver=$(defaults read "$plist" CFBundleShortVersionString 2>/dev/null || true)
+    fi
+    flag=$(fcs_flag_name "$name")
+    if [ -n "$flag" ]; then
+      fcs_finding "$flag ($name $ver)."
+    fi
+    FCS_APPS="${FCS_APPS}  $name  $ver
+"
+    esc_n=$(fcs_json_escape "$name")
+    esc_v=$(fcs_json_escape "$ver")
+    if [ "$first" -eq 1 ]; then
+      FCS_APP_JSON="{\"name\":\"$esc_n\",\"version\":\"$esc_v\"}"
+      first=0
+    else
+      FCS_APP_JSON="$FCS_APP_JSON,{\"name\":\"$esc_n\",\"version\":\"$esc_v\"}"
+    fi
+    printf '  %s %s\n' "$name" "$ver"
+  done
+  IFS=$saved_ifs
+  fcs_log ok 'Installed applications' ''
+  fcs_result 'Application names and versions were read.'
+}
+
+fcs_check_remote() {
+  fcs_step 'Remote-access tools' 'Looks for TeamViewer, AnyDesk, ScreenConnect, and similar tools.'
+  blob=''
+  if fcs_have ps; then
+    blob=$(ps ax -o comm= 2>/dev/null || true)
+  fi
+  FCS_REMOTE=$(printf '%s\n' "$blob" | awk '
+    {
+      l = tolower($0)
+      if (l ~ /anydesk|teamviewer|screenconnect|connectwise|splashtop|rustdesk|logmein|vnc|chromoting|remoting_host/) print
+    }
+  ')
+  if [ -n "$FCS_REMOTE" ]; then
+    fcs_finding 'A remote-access tool process is running. See the report.'
+    fcs_result 'A watched remote-access process is running.'
+  else
+    FCS_REMOTE='No watched remote-access process was running.'
+    fcs_result 'No watched remote-access process was running.'
+  fi
+  fcs_log ok 'Remote-access tools' ''
+}
+
+fcs_check_startup() {
+  fcs_step 'Login items and startup agents' 'Lists LaunchAgents, LaunchDaemons, and login items. Does not load them.'
+  text=''
+  for dir in "$HOME/Library/LaunchAgents" /Library/LaunchAgents /Library/LaunchDaemons; do
+    text="${text}
+$dir:"
+    if [ -d "$dir" ]; then
+      found=$(find "$dir" -maxdepth 1 -type f -name '*.plist' 2>/dev/null || true)
+      if [ -n "$found" ]; then
+        text="${text}
+$found"
+      else
+        text="${text}
+  (none)"
+      fi
+    else
+      text="${text}
+  (folder not present)"
+    fi
+  done
+  login='sfltool is not on this computer or could not be read.'
+  if fcs_have sfltool; then
+    fcs_capture sfltool dumpbtm
+    login=$CAP_OUT
+    # Keep the report readable.
+    login=$(printf '%s\n' "$login" | awk 'NR<=200 {print} END {if (NR>200) print "(trimmed)"}')
+  fi
+  FCS_STARTUP="LaunchAgents and LaunchDaemons (Apple'\''s /System agents are not listed):
+$text
+
+Login items (sfltool dumpbtm, read only):
+$login"
+  fcs_log ok 'Login items and startup agents' ''
+  fcs_result 'Startup items were listed.'
+}
+
+fcs_check_sharing() {
+  fcs_step 'Sharing services' 'Screen Sharing, File Sharing, Remote Login, Remote Management, Internet Sharing, Bluetooth Sharing, and AirDrop.'
+  disabled=''
+  if fcs_have launchctl; then
+    fcs_capture launchctl print-disabled system
+    disabled=$CAP_OUT
+  fi
+  listen=''
+  if fcs_have lsof; then
+    fcs_capture lsof -nP -iTCP:22 -iTCP:445 -iTCP:548 -iTCP:3283 -iTCP:5900 -sTCP:LISTEN
+    listen=$CAP_OUT
+  fi
+  nat='Internet Sharing preference was not readable.'
+  if [ -f /Library/Preferences/SystemConfiguration/com.apple.nat.plist ]; then
+    nat=$(defaults read /Library/Preferences/SystemConfiguration/com.apple.nat NAT 2>/dev/null || echo 'Internet Sharing preference was not readable.')
+  fi
+  airdrop=$(defaults read com.apple.sharingd DiscoverableMode 2>/dev/null || true)
+  if [ -z "$airdrop" ]; then
+    airdrop=$(defaults -currentHost read com.apple.sharingd DiscoverableMode 2>/dev/null || true)
+  fi
+  if [ -z "$airdrop" ]; then
+    airdrop='not readable'
+  fi
+  shares=''
+  if fcs_have sharing; then
+    fcs_capture sharing -l
+    shares=$CAP_OUT
+  fi
+  FCS_SHARE="Screen Sharing, File Sharing, Remote Login, and Remote Management signals
+(launchctl print-disabled is a read; a missing line is not proof the service is off):
+$disabled
+
+Listening ports 22, 445, 548, 3283, 5900 (local only):
+$listen
+
+Share points (sharing -l, list only):
+$shares
+
+Internet Sharing (com.apple.nat read):
+$nat
+
+AirDrop DiscoverableMode: $airdrop
+
+Bluetooth Sharing: this script reports the Bluetooth File Exchange process if it is running. It does not change the setting."
+  bt=$(ps ax -o comm= 2>/dev/null | awk 'BEGIN{IGNORECASE=1} /Bluetooth File Exchange|OBEXAgent/ {print; found=1} END{if (!found) print "no Bluetooth File Exchange process"}')
+  FCS_SHARE="$FCS_SHARE
+$bt"
+  case "$listen" in
+    *:5900*) fcs_finding 'Screen Sharing looks on (port 5900 is listening).' ;;
+  esac
+  case "$listen" in
+    *:22*) fcs_finding 'Remote Login (SSH) looks on (port 22 is listening).' ;;
+  esac
+  case "$listen" in
+    *:445*|*:548*) fcs_finding 'File Sharing looks on (SMB or AFP is listening).' ;;
+  esac
+  case "$listen" in
+    *:3283*) fcs_finding 'Remote Management looks on (port 3283 is listening).' ;;
+  esac
+  case "$nat" in
+    *Enabled*\ =\ 1*|*Enabled*\ =\ Yes*) fcs_finding 'Internet Sharing looks on.' ;;
+  esac
+  case "$airdrop" in
+    Everyone) fcs_finding 'AirDrop is set to Everyone.' ;;
+  esac
+  case "$bt" in
+    *Bluetooth\ File\ Exchange*|*OBEXAgent*) fcs_finding 'Bluetooth Sharing looks active.' ;;
+  esac
+  fcs_log ok 'Sharing services' ''
+  fcs_result 'Sharing settings that could be read are in the report.'
+}
+
+fcs_build_text() {
+  if [ -z "$FCS_FINDINGS" ]; then
+    FCS_FINDINGS='- No issues stood out in this list.
+'
+  fi
+  notice='This script is read-only. It does not change settings, install software, start or stop services, or send this report anywhere.
+Run this only with the client'"'"'s signed authorization.
+Nothing in this report is sent off this Mac.
+Collected: macOS version, pending updates, FileVault, firewall, Gatekeeper, SIP, screen lock, administrators, installed apps, remote-access tools, login items, and sharing services.'
+  if [ "$FCS_REDACT" -eq 1 ]; then
+    notice="$notice
+Client and contact details were left out. The device label and the date were kept.
+Other names are placeholders such as USER1, PC1, CLIENT1, and CONTACT1."
+  fi
+  FCS_TEXT="$(fcs_header)
+
+$notice
+
+------------------------------------------------------------
+Findings
+------------------------------------------------------------
+$FCS_FINDINGS
+------------------------------------------------------------
+Check log
+------------------------------------------------------------
+$FCS_LOG
+------------------------------------------------------------
+macOS version and hardware
+------------------------------------------------------------
+$FCS_OS_TEXT
+------------------------------------------------------------
+Pending Apple updates
+------------------------------------------------------------
+${FCS_UPDATE_TEXT:-}
+------------------------------------------------------------
+FileVault
+------------------------------------------------------------
+${FCS_FV_TEXT:-}
+------------------------------------------------------------
+Firewall and stealth mode
+------------------------------------------------------------
+${FCS_FW_TEXT:-}
+------------------------------------------------------------
+Gatekeeper and SIP
+------------------------------------------------------------
+${FCS_GK_TEXT:-}
+------------------------------------------------------------
+Screen lock
+------------------------------------------------------------
+${FCS_SCREEN_TEXT:-}
+------------------------------------------------------------
+Administrator accounts
+------------------------------------------------------------
+$FCS_ADMINS
+------------------------------------------------------------
+Installed applications
+------------------------------------------------------------
+$FCS_APPS
+------------------------------------------------------------
+Remote-access tools
+------------------------------------------------------------
+${FCS_REMOTE:-}
+------------------------------------------------------------
+Login items and startup agents
+------------------------------------------------------------
+${FCS_STARTUP:-}
+------------------------------------------------------------
+Sharing services
+------------------------------------------------------------
+${FCS_SHARE:-}
+
+Folsom Cyber Shield. This report stayed on this Mac."
+}
+
+fcs_build_json() {
+  esc() { fcs_json_escape "$1"; }
+  if [ "$FCS_REDACT" -eq 1 ]; then
+    header=$(printf '{"deviceLabel":"%s","generated":"%s"}' "$(esc "$FCS_LABEL")" "$(esc "$FCS_GENERATED")")
+  else
+    header=$(printf '{"clientName":"%s","contactPerson":"%s","contactInfo":"%s","deviceLabel":"%s","deviceUser":"%s","location":"%s","authorizationOnFile":true,"concern":"%s","technician":"%s","generated":"%s"}' \
+      "$(esc "$FCS_CLIENT")" "$(esc "$FCS_CONTACT")" "$(esc "$FCS_INFO")" "$(esc "$FCS_LABEL")" \
+      "$(esc "$FCS_USER")" "$(esc "$FCS_LOCATION")" "$(esc "$FCS_CONCERN")" "$(esc "$FCS_TECH")" "$(esc "$FCS_GENERATED")")
+  fi
+  FCS_JSON=$(printf '{\n  "schema": "folsom-cyber-shield.assessment.v1",\n  "product": "Folsom Cyber Shield",\n  "readOnly": true,\n  "platform": "macOS",\n  "redacted": %s,\n  "deviceLabel": "%s",\n  "header": %s,\n  "saveNote": "%s",\n  "findings": "%s",\n  "log": "%s",\n  "os": "%s",\n  "fileVault": "%s",\n  "firewall": "%s",\n  "gatekeeper": "%s",\n  "screenLock": "%s",\n  "administrators": "%s",\n  "apps": [%s],\n  "remoteAccess": "%s",\n  "startup": "%s",\n  "sharing": "%s"\n}\n' \
+    "$(if [ "$FCS_REDACT" -eq 1 ]; then printf 'true'; else printf 'false'; fi)" \
+    "$(esc "$FCS_LABEL")" \
+    "$header" \
+    "$(esc "$FCS_SAVE_NOTE")" \
+    "$(esc "$FCS_FINDINGS")" \
+    "$(esc "$FCS_LOG")" \
+    "$(esc "$FCS_OS_TEXT")" \
+    "$(esc "${FCS_FV_TEXT:-}")" \
+    "$(esc "${FCS_FW_TEXT:-}")" \
+    "$(esc "${FCS_GK_TEXT:-}")" \
+    "$(esc "${FCS_SCREEN_TEXT:-}")" \
+    "$(esc "$FCS_ADMINS")" \
+    "${FCS_APP_JSON:-}" \
+    "$(esc "${FCS_REMOTE:-}")" \
+    "$(esc "${FCS_STARTUP:-}")" \
+    "$(esc "${FCS_SHARE:-}")")
+}
+
+fcs_apply_redaction() {
+  [ "$FCS_REDACT" -eq 1 ] || return 0
+  account=$(id -un 2>/dev/null || true)
+  host=$(hostname 2>/dev/null || true)
+  export FCS_LABEL FCS_TECH
+  export FCS_COMPUTER="${FCS_COMPUTER:-$host}"
+  export FCS_DOMAIN=''
+  FCS_USERS=$(printf '%s\n%s\n%s\n' "$account" "$FCS_CONTACT" "$FCS_USER")
+  FCS_CLIENTS=$FCS_CLIENT
+  FCS_CONTACTS=$FCS_INFO
+  FCS_SERIALS=$FCS_SERIAL
+  FCS_MACS=''
+  FCS_IPS=''
+  export FCS_USERS FCS_CLIENTS FCS_CONTACTS FCS_SERIALS FCS_MACS FCS_IPS
+  FCS_TEXT=$(printf '%s\n' "$FCS_TEXT" | fcs_redact)
+  FCS_JSON=$(printf '%s\n' "$FCS_JSON" | fcs_redact)
+  FCS_LOG=$(printf '%s\n' "$FCS_LOG" | fcs_redact)
+}
+
+fcs_save() {
+  script_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
+  client_folder=$(fcs_safe_client "$FCS_CLIENT")
+  if [ "$FCS_REDACT" -eq 1 ]; then
+    rel="Reports/redacted/$FCS_DAY"
+  else
+    if [ -z "$client_folder" ]; then
+      printf '%s\n' 'The client name could not be turned into a safe folder name. No report was written.'
+      exit 2
+    fi
+    rel="Reports/$client_folder/$FCS_DAY"
+  fi
+  primary="$script_dir/$rel"
+  desktop="$HOME/Desktop/$rel"
+  if fcs_prepare_dir "$primary"; then
+    dest=$primary
+  else
+    FCS_SAVE_NOTE='The folder next to the script was not writable. This report was saved on the Desktop instead.'
+    printf '%s\n' "$FCS_SAVE_NOTE"
+    if ! fcs_prepare_dir "$desktop"; then
+      printf '%s\n' 'The report could not be saved. The script folder and the Desktop were not writable.'
+      exit 2
+    fi
+    dest=$desktop
+  fi
+  base="FCS-Report_${FCS_LABEL}_${FCS_STAMP}"
+  if [ -e "$dest/$base.txt" ]; then
+    base="${base}-2"
+  fi
+  # Rebuild so the save note is inside the report, then redact again if needed.
+  fcs_build_text
+  fcs_build_json
+  log_body=$(fcs_header)
+  FCS_LOG_FILE="$log_body
+
+Folsom Cyber Shield assessment log
+A failing check is recorded here and the run continues.
+
+$FCS_LOG"
+  fcs_apply_redaction
+  # The log file uses the same redacted text.
+  if [ "$FCS_REDACT" -eq 1 ]; then
+    FCS_LOG_FILE=$(printf '%s\n' "$FCS_LOG_FILE" | fcs_redact)
+  fi
+  fcs_write_file "$dest/$base.txt" "$FCS_TEXT"
+  fcs_write_file "$dest/$base.json" "$FCS_JSON"
+  fcs_write_file "$dest/$base.log" "$FCS_LOG_FILE"
+  printf '\nReport written:\n  %s\n  %s\n  %s\n' "$dest/$base.txt" "$dest/$base.json" "$dest/$base.log"
+}
+
+fcs_main() {
+  STEP_N=0
+  STEP_TOTAL=11
+  fcs_banner
+  printf '\n%s\n\n' 'Answer a few questions before any checks. Ctrl+C stops here.'
+  fcs_resolve_intake
+  printf '\n%s\n' "Signed authorization is on file. Starting read-only checks for device $FCS_LABEL."
+  fcs_check_os
+  fcs_check_updates
+  fcs_check_filevault
+  fcs_check_firewall
+  fcs_check_gatekeeper
+  fcs_check_screen
+  fcs_check_admins
+  fcs_check_apps
+  fcs_check_remote
+  fcs_check_startup
+  fcs_check_sharing
+  fcs_build_text
+  fcs_build_json
+  fcs_save
+  printf '\n%s\n' 'Findings:'
+  printf '%s\n' "$FCS_FINDINGS"
+}
+
+# Parse arguments only when the file is executed, so sourcing for tests
+# does not consume the test runner's arguments. Tests call fcs_parse.
+fcs_parse() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --client) FCS_CLIENT=$2; shift 2 ;;
+      --contact) FCS_CONTACT=$2; shift 2 ;;
+      --contact-info) FCS_INFO=$2; shift 2 ;;
+      --label) FCS_LABEL=$2; shift 2 ;;
+      --device-user) FCS_USER=$2; shift 2 ;;
+      --location) FCS_LOCATION_RAW=$2; shift 2 ;;
+      --authorized) FCS_AUTH=$2; shift 2 ;;
+      --concern) FCS_CONCERN=$2; shift 2 ;;
+      --technician) FCS_TECH=$2; shift 2 ;;
+      --redact) FCS_REDACT=1; shift ;;
+      --allow-network) FCS_NO_NETWORK=0; shift ;;
+      --no-network) FCS_NO_NETWORK=1; shift ;;
+      --noninteractive) FCS_NONINTERACTIVE=1; shift ;;
+      -h|--help) fcs_usage; exit 0 ;;
+      *) printf '%s\n' "Unknown option: $1"; exit 2 ;;
+    esac
+  done
+}
+
+_fcs_direct=0
+if [ -n "${ZSH_VERSION:-}" ]; then
+  case ${ZSH_EVAL_CONTEXT:-} in
+    *:file*) _fcs_direct=0 ;;
+    *) _fcs_direct=1 ;;
+  esac
+elif [ -n "${BASH_VERSION:-}" ]; then
+  if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    _fcs_direct=1
+  fi
+fi
+if [ "$_fcs_direct" -eq 1 ]; then
+  fcs_parse "$@"
+  fcs_main
+fi

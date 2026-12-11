@@ -1,0 +1,401 @@
+{
+  "schema": "folsom-cyber-shield.assessment.v1",
+  "product": "Folsom Cyber Shield",
+  "readOnly": true,
+  "platform": "windows",
+  "redacted": true,
+  "sample": true,
+  "deviceLabel": "PC-1",
+  "header": {
+    "deviceLabel": "PC-1",
+    "generated": "2026-12-11 15:30"
+  },
+  "saveNote": "",
+  "supportTableAsOf": "2026-12-11",
+  "findings": [
+    "Windows 11 23H2 (Home/Pro) is past its end of updates (2025-11-11).",
+    "There are 2 pending Windows updates (offline list).",
+    "Java installed (Java 8 Update 421, 8.0.4210.10).",
+    "Adobe Reader or Acrobat installed (Adobe Acrobat Reader, 24.002.20857).",
+    "Google Chrome installed (Google Chrome, 131.0.6778.204).",
+    "Microsoft Edge installed (Microsoft Edge, 131.0.2903.112).",
+    "Mozilla Firefox installed (Mozilla Firefox, 133.0).",
+    "Microsoft 365 or Office installed (Microsoft 365 Apps for business, 16.0.18227.20162).",
+    "Zoom installed (Zoom, 6.2.3).",
+    "7-Zip installed (7-Zip 24.08, 24.08).",
+    "TeamViewer present (installed and running, 15.58.4).",
+    "Defender signatures are 12 days old.",
+    "BitLocker off on C:.",
+    "Screensaver is not set to require a password."
+  ],
+  "log": [
+    {
+      "Name": "Operating system",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Pending Windows updates",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Installed software",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "winget",
+      "Status": "skipped",
+      "Message": "winget was not run. Network queries are off by default."
+    },
+    {
+      "Name": "Antivirus",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Firewall",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "BitLocker",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Local administrators",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Screen lock",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Remote-access tools",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "SMBv1",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Remote Desktop",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Secure Boot",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "TPM",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Startup programs",
+      "Status": "ok",
+      "Message": ""
+    }
+  ],
+  "os": {
+    "ComputerName": "PC1",
+    "UserName": "USER1",
+    "Domain": "WORKGROUP",
+    "PartOfDomain": false,
+    "RegisteredOwner": "USER2",
+    "Caption": "Microsoft Windows 11 Pro",
+    "EditionId": "Professional",
+    "DisplayVersion": "23H2",
+    "Build": "22631.6199",
+    "BiosSerial": "SERIAL1",
+    "BoardSerial": "",
+    "Status": "Ended",
+    "Summary": "Windows 11 23H2 (Home/Pro) is past its end of updates (2025-11-11).",
+    "EndDate": "2025-11-11",
+    "Adapters": [
+      {
+        "Description": "Realtek USB GbE",
+        "Mac": "MAC1",
+        "IPs": [
+          "IP1"
+        ]
+      }
+    ]
+  },
+  "updates": {
+    "Mode": "offline",
+    "Count": 2,
+    "Note": "Offline search only. Sample data, not a live PC.",
+    "Updates": [
+      {
+        "Title": "Sample cumulative update for Windows 11 Version 23H2",
+        "KB": "KB1000001",
+        "Severity": "Important"
+      },
+      {
+        "Title": "Sample security intelligence update",
+        "KB": "",
+        "Severity": ""
+      }
+    ]
+  },
+  "software": {
+    "Products": [
+      {
+        "Name": "Java 8 Update 421",
+        "Version": "8.0.4210.10",
+        "Publisher": "Oracle",
+        "InstallDate": "2024-06-02",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Adobe Acrobat Reader",
+        "Version": "24.002.20857",
+        "Publisher": "Adobe",
+        "InstallDate": "2024-08-11",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Google Chrome",
+        "Version": "131.0.6778.204",
+        "Publisher": "Google",
+        "InstallDate": "2026-11-02",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Microsoft Edge",
+        "Version": "131.0.2903.112",
+        "Publisher": "Microsoft",
+        "InstallDate": "2026-11-02",
+        "SystemComponent": true
+      },
+      {
+        "Name": "Mozilla Firefox",
+        "Version": "133.0",
+        "Publisher": "Mozilla",
+        "InstallDate": "2026-10-01",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Microsoft 365 Apps for business",
+        "Version": "16.0.18227.20162",
+        "Publisher": "Microsoft",
+        "InstallDate": "2025-03-14",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Zoom",
+        "Version": "6.2.3",
+        "Publisher": "Zoom",
+        "InstallDate": "2026-09-18",
+        "SystemComponent": false
+      },
+      {
+        "Name": "7-Zip 24.08",
+        "Version": "24.08",
+        "Publisher": "Igor Pavlov",
+        "InstallDate": "2024-11-20",
+        "SystemComponent": false
+      },
+      {
+        "Name": "TeamViewer",
+        "Version": "15.58.4",
+        "Publisher": "TeamViewer",
+        "InstallDate": "2023-02-09",
+        "SystemComponent": false
+      },
+      {
+        "Name": "JavaScript Extension Sample",
+        "Version": "1.0.0",
+        "Publisher": "Sample",
+        "InstallDate": "2024-01-01",
+        "SystemComponent": false
+      }
+    ],
+    "Winget": {
+      "CheckStatus": "skipped",
+      "CheckMessage": "winget was not run. Network queries are off by default.",
+      "Packages": []
+    }
+  },
+  "softwareFlags": {
+    "Notable": [
+      {
+        "Key": "Java",
+        "Label": "Java installed",
+        "Name": "Java 8 Update 421",
+        "Version": "8.0.4210.10"
+      },
+      {
+        "Key": "Adobe",
+        "Label": "Adobe Reader or Acrobat installed",
+        "Name": "Adobe Acrobat Reader",
+        "Version": "24.002.20857"
+      },
+      {
+        "Key": "Chrome",
+        "Label": "Google Chrome installed",
+        "Name": "Google Chrome",
+        "Version": "131.0.6778.204"
+      },
+      {
+        "Key": "Edge",
+        "Label": "Microsoft Edge installed",
+        "Name": "Microsoft Edge",
+        "Version": "131.0.2903.112"
+      },
+      {
+        "Key": "Firefox",
+        "Label": "Mozilla Firefox installed",
+        "Name": "Mozilla Firefox",
+        "Version": "133.0"
+      },
+      {
+        "Key": "Office",
+        "Label": "Microsoft 365 or Office installed",
+        "Name": "Microsoft 365 Apps for business",
+        "Version": "16.0.18227.20162"
+      },
+      {
+        "Key": "Zoom",
+        "Label": "Zoom installed",
+        "Name": "Zoom",
+        "Version": "6.2.3"
+      },
+      {
+        "Key": "SevenZip",
+        "Label": "7-Zip installed",
+        "Name": "7-Zip 24.08",
+        "Version": "24.08"
+      }
+    ],
+    "Remote": [
+      {
+        "Key": "TeamViewer",
+        "Name": "TeamViewer",
+        "Version": "15.58.4"
+      }
+    ]
+  },
+  "antivirus": {
+    "RealTimeProtection": true,
+    "SignatureAgeDays": 12,
+    "SignatureLastUpdated": "2026-11-29",
+    "Products": [
+      "Windows Defender"
+    ]
+  },
+  "firewall": {
+    "Source": "registry",
+    "Profiles": [
+      {
+        "Name": "Domain",
+        "Enabled": true,
+        "DefaultInbound": "Block"
+      },
+      {
+        "Name": "Private",
+        "Enabled": true,
+        "DefaultInbound": "Block"
+      },
+      {
+        "Name": "Public",
+        "Enabled": true,
+        "DefaultInbound": "Block"
+      }
+    ]
+  },
+  "bitlocker": {
+    "Volumes": [
+      {
+        "Mount": "C:",
+        "Protection": "Off",
+        "VolumeStatus": "FullyDecrypted"
+      }
+    ]
+  },
+  "administrators": {
+    "Members": [
+      {
+        "Name": "PC1\\USER1",
+        "Class": "User"
+      },
+      {
+        "Name": "PC1\\USER3",
+        "Class": "User"
+      }
+    ]
+  },
+  "screenLock": {
+    "ScreenSaveActive": true,
+    "TimeoutSeconds": 600,
+    "EffectiveTimeoutSeconds": 600,
+    "SaverSecure": false,
+    "InactivityTimeoutSeconds": null,
+    "AcDisplayOffMinutes": 10,
+    "DcDisplayOffMinutes": 5,
+    "ActiveScheme": "Balanced"
+  },
+  "remoteTools": {
+    "Key": "TeamViewer",
+    "Name": "TeamViewer",
+    "Version": "15.58.4",
+    "Installed": true,
+    "Running": true
+  },
+  "smb1": {
+    "Enabled": false,
+    "Evidence": [
+      "LanmanServer SMB1 registry value is not set.",
+      "The mrxsmb10 service is not installed."
+    ],
+    "Note": "Sample data."
+  },
+  "rdp": {
+    "Enabled": false,
+    "Nla": true
+  },
+  "secureBoot": {
+    "Enabled": true
+  },
+  "tpm": {
+    "Present": true,
+    "Ready": true,
+    "Enabled": true,
+    "Activated": true
+  },
+  "startup": {
+    "RunKeys": [
+      {
+        "Location": "HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "Name": "OneDrive",
+        "Command": "C:\\Users\\USER1\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe"
+      },
+      {
+        "Location": "HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "Name": "TeamViewer",
+        "Command": "C:\\Users\\USER1\\AppData\\Roaming\\TeamViewer\\TeamViewer.exe"
+      }
+    ],
+    "StartupFolder": [
+      {
+        "Name": "TeamViewer.lnk",
+        "Target": "C:\\Users\\USER1\\AppData\\Roaming\\TeamViewer\\TeamViewer.exe"
+      }
+    ],
+    "LogonTasks": [
+      {
+        "Name": "Sample Vendor Updater",
+        "Command": "C:\\Program Files\\Sample Vendor\\updater.exe"
+      }
+    ]
+  }
+}

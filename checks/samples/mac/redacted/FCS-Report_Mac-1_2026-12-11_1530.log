@@ -1,0 +1,22 @@
+*** SAMPLE REPORT - FAKE DATA - NOT A REAL MAC ***
+Names, serial numbers, and addresses in this file were invented.
+============================================================
+Folsom Cyber Shield - read-only assessment
+============================================================
+Device label: Mac-1
+Date: 2026-12-11 15:30
+
+Folsom Cyber Shield assessment log
+A failing check is recorded here and the run continues.
+
+[ok] macOS version and hardware
+[skipped] Pending Apple updates | network is off by default
+[ok] FileVault
+[ok] Firewall and stealth mode
+[ok] Gatekeeper and SIP
+[ok] Screen lock
+[ok] Administrator accounts
+[ok] Installed applications
+[ok] Remote-access tools
+[ok] Login items and startup agents
+[ok] Sharing services
