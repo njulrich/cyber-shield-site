@@ -1744,6 +1744,23 @@ fcs_check_browser_extensions() {
     done
     IFS=$saved_ifs
   done
+  ff_root="$HOME/Library/Application Support/Firefox/Profiles"
+  if [ -d "$ff_root" ]; then
+    found=$(find "$ff_root" -maxdepth 2 -name 'extensions.json' -type f 2>/dev/null || true)
+    saved_ifs=$IFS
+    IFS='
+'
+    for extfile in $found; do
+      [ -n "$extfile" ] || continue
+      ids=$(awk -F'"' '/"id"/ { print $4 }' "$extfile" 2>/dev/null || true)
+      for ext_id in $ids; do
+        [ -n "$ext_id" ] || continue
+        FCS_EXT_TEXT="${FCS_EXT_TEXT}Firefox $ext_id | listed
+"
+      done
+    done
+    IFS=$saved_ifs
+  fi
   if fcs_have pluginkit; then
     fcs_capture pluginkit -mAv
     FCS_EXT_TEXT="${FCS_EXT_TEXT}Safari app extensions (pluginkit, read only):

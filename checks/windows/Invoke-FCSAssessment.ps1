@@ -4678,6 +4678,41 @@ function Get-FCSBrowserExtensions {
             }
         }
     }
+    $firefoxRoot = Join-Path $env:APPDATA 'Mozilla\Firefox\Profiles'
+    $commands.Add('Read Firefox extensions.json (read only)')
+    if ($firefoxRoot -and (Test-Path -LiteralPath $firefoxRoot)) {
+        foreach ($profile in @(Get-ChildItem -LiteralPath $firefoxRoot -Directory -ErrorAction SilentlyContinue)) {
+            $extFile = Join-Path $profile.FullName 'extensions.json'
+            if (-not (Test-Path -LiteralPath $extFile)) { continue }
+            $raw = ''
+            try { $raw = Read-FCSTextShare -Path $extFile } catch { continue }
+            $json = $null
+            try { $json = $raw | ConvertFrom-Json } catch { continue }
+            if (-not $json.addons) { continue }
+            foreach ($addon in @($json.addons)) {
+                if ([string]$addon.type -ne 'extension') { continue }
+                $id = [string]$addon.id
+                $name = $id
+                try { if ($addon.defaultLocale.name) { $name = [string]$addon.defaultLocale.name } } catch { }
+                $version = [string]$addon.version
+                $enabled = $true
+                if ($addon.active -eq $false) { $enabled = $false }
+                $source = ''
+                try { $source = [string]$addon.sourceURI } catch { }
+                $fromStore = $false
+                if ($source -match 'addons\.mozilla\.org') { $fromStore = $true }
+                $installType = 'sideloaded'
+                if ($fromStore) { $installType = 'normal' }
+                $perms = New-Object System.Collections.Generic.List[string]
+                try {
+                    if ($addon.userPermissions.permissions) {
+                        foreach ($perm in @($addon.userPermissions.permissions)) { if ($perm) { $perms.Add([string]$perm) } }
+                    }
+                } catch { }
+                $rows.Add((Get-FCSExtensionRecord -Browser 'Firefox' -Profile $profile.Name -Id $id -Name $name -Version $version -Enabled $enabled -FromStore $fromStore -InstallType $installType -Permissions @($perms.ToArray()) -HostPermissions @() -Installed $null -DeveloperMode $false -UnknownPolicy $false))
+            }
+        }
+    }
     $high = 0
     foreach ($row in $rows) { if ($row.risk -eq 'High') { $high++ } }
     return [ordered]@{

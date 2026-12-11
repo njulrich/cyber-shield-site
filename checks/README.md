@@ -127,7 +127,7 @@ certutil -hashfile Invoke-FCSAssessment.ps1 SHA256
 The SHA256 value must be:
 
 ```text
-939d84700dc7f00a8f500c9dfd5f5bd61c34dc52d7b38e8f4464cc0a0119b759
+4bd5ccef092eb0365d623d3508d4f6f6702a5cbce20032b5f6bfce7d50eb6387
 ```
 
 That is the `windows/Invoke-FCSAssessment.ps1` line in `checks/SHA256SUMS`. If it does not match, do not run the file.
@@ -163,7 +163,7 @@ shasum -a 256 fcs-assessment.sh
 The SHA256 value must be:
 
 ```text
-0427c92d3f12b4dbb2b45a8754eed5eb3fa7e33cda41fd0f43dff5cbb9947349
+fead643201756344e3681de9cd272515bb4a2e9007bee6e2e139149d1fe8eee4
 ```
 
 That is the `mac/fcs-assessment.sh` line in `checks/SHA256SUMS`.
