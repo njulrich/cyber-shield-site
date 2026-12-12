@@ -13,6 +13,8 @@ Signed authorization on file: Yes
 Client main concern: Browser popups and a slow computer
 Technician: Nick Ulrich
 Date: 2026-12-11 15:30
+User signed in: jordan
+Elevated as: not elevated
 
 This script is read-only. It does not change settings, install software, start or stop services, or send this report anywhere.
 Run this only with the client's signed authorization.

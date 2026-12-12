@@ -38,6 +38,11 @@ FCS_NONINTERACTIVE=0
 FCS_DAY=''
 FCS_STAMP=''
 FCS_GENERATED=''
+FCS_TARGET_HOME=${HOME:-}
+FCS_SIGNED_IN=''
+FCS_ELEVATED_AS=''
+FCS_EOL_BITS=''
+FCS_INPUT_QUEUE=''
 FCS_SAVE_NOTE=''
 FCS_FINDINGS=''
 FCS_LOG=''
@@ -109,15 +114,100 @@ fcs_norm_location() {
   '
 }
 
-fcs_prompt() {
-  # $1 prompt. Prints the answer. Empty if noninteractive.
+fcs_read_line() {
+  # $1 prompt. Stores the answer in FCS_LINE. Call this in the current shell so a test queue is not lost.
+  # FCS_INPUT_QUEUE is a newline-separated list used by tests. It is not a system setting.
+  if [ -n "${FCS_INPUT_QUEUE:-}" ]; then
+    FCS_LINE=${FCS_INPUT_QUEUE%%$'\n'*}
+    rest=${FCS_INPUT_QUEUE#*$'\n'}
+    if [ "$rest" = "$FCS_INPUT_QUEUE" ]; then
+      FCS_INPUT_QUEUE=''
+    else
+      FCS_INPUT_QUEUE=$rest
+    fi
+    return 0
+  fi
   if [ "$FCS_NONINTERACTIVE" -eq 1 ]; then
-    printf ''
+    FCS_LINE=''
     return 0
   fi
   printf '%s' "$1" >&2
-  IFS= read -r reply || reply=''
-  printf '%s' "$reply"
+  IFS= read -r FCS_LINE || FCS_LINE=''
+}
+
+fcs_prompt_required() {
+  # $1 prompt, $2 hint, $3 text|location|yesno|label.
+  # A blank Enter asks again. A second blank Enter stops. A bad answer does not count as a blank.
+  # The answer is stored in FCS_PROMPT_VALUE. Exit is done by the caller so it is not trapped in a substitution.
+  blanks=0
+  FCS_PROMPT_VALUE=''
+  while true; do
+    fcs_read_line "$1"
+    reply=$FCS_LINE
+    if [ -z "$reply" ]; then
+      blanks=$((blanks + 1))
+      if [ "$blanks" -ge 2 ]; then
+        FCS_PROMPT_VALUE=''
+        return 2
+      fi
+      printf '%s\n' 'Enter an answer, or press Enter again to stop.' >&2
+      continue
+    fi
+    blanks=0
+    case "$3" in
+      location)
+        norm=$(fcs_norm_location "$reply")
+        if [ -n "$norm" ]; then
+          FCS_PROMPT_VALUE=$norm
+          return 0
+        fi
+        ;;
+      yesno)
+        norm=$(fcs_norm_yesno "$reply")
+        if [ "$norm" = "yes" ] || [ "$norm" = "no" ]; then
+          FCS_PROMPT_VALUE=$norm
+          return 0
+        fi
+        ;;
+      label)
+        if fcs_valid_label "$reply"; then
+          FCS_PROMPT_VALUE=$reply
+          return 0
+        fi
+        ;;
+      *)
+        FCS_PROMPT_VALUE=$reply
+        return 0
+        ;;
+    esac
+    printf '%s\n' "$2" >&2
+  done
+}
+
+fcs_take_required() {
+  fcs_prompt_required "$1" "$2" "$3"
+  status=$?
+  if [ "$status" -eq 2 ]; then
+    printf '%s\n' 'Stopped, no report written.'
+    exit 2
+  fi
+}
+
+fcs_set_target_user() {
+  # When the script is started with sudo, read the signed-in user's files, not root's.
+  if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+    FCS_SIGNED_IN=$SUDO_USER
+    FCS_ELEVATED_AS=$(id -un 2>/dev/null || printf '%s' 'root')
+    home_line=$(dscl . -read "/Users/$SUDO_USER" NFSHomeDirectory 2>/dev/null || true)
+    FCS_TARGET_HOME=$(printf '%s\n' "$home_line" | awk '{ print $2; exit }')
+    if [ -z "$FCS_TARGET_HOME" ]; then
+      FCS_TARGET_HOME="/Users/$SUDO_USER"
+    fi
+  else
+    FCS_SIGNED_IN=$(id -un 2>/dev/null || true)
+    FCS_ELEVATED_AS='not elevated'
+    FCS_TARGET_HOME=${HOME:-}
+  fi
 }
 
 fcs_banner() {
@@ -174,51 +264,59 @@ fcs_resolve_intake() {
   fi
 
   if [ -z "$FCS_CLIENT" ]; then
-    FCS_CLIENT=$(fcs_prompt 'Client or company name: ')
-  fi
-  if [ -z "$FCS_CLIENT" ]; then
-    printf '%s\n' 'A client or company name is required. Pass --client, or run without --noninteractive to be asked.'
-    exit 2
+    if [ "$FCS_NONINTERACTIVE" -eq 1 ]; then
+      printf '%s\n' 'A client or company name is required. Pass --client, or run without --noninteractive to be asked.'
+      exit 2
+    fi
+    fcs_take_required 'Client or company name: ' 'A client or company name is required.' text
+    FCS_CLIENT=$FCS_PROMPT_VALUE
   fi
 
   if [ -z "$FCS_CONTACT" ]; then
-    FCS_CONTACT=$(fcs_prompt 'Contact person: ')
-  fi
-  if [ -z "$FCS_CONTACT" ]; then
-    printf '%s\n' 'A contact person is required. Pass --contact, or run without --noninteractive to be asked.'
-    exit 2
+    if [ "$FCS_NONINTERACTIVE" -eq 1 ]; then
+      printf '%s\n' 'A contact person is required. Pass --contact, or run without --noninteractive to be asked.'
+      exit 2
+    fi
+    fcs_take_required 'Contact person: ' 'A contact person is required.' text
+    FCS_CONTACT=$FCS_PROMPT_VALUE
   fi
 
   if [ -z "$FCS_INFO" ] && [ "$FCS_NONINTERACTIVE" -eq 0 ]; then
-    FCS_INFO=$(fcs_prompt 'Contact phone or email (optional, Enter to skip): ')
+    fcs_read_line 'Contact phone or email (optional, Enter to skip): '
+    FCS_INFO=$FCS_LINE
   fi
 
-  if [ -z "$FCS_LABEL" ]; then
-    FCS_LABEL=$(fcs_prompt 'Device label (for example Mac-1 or Laptop-1): ')
-  fi
+  label_hint='Device label must be 2-40 letters, numbers, dots, underscores, or hyphens (for example Mac-1, Laptop-1, PC-1).'
   if ! fcs_valid_label "$FCS_LABEL"; then
-    printf '%s\n' 'Device label must be 2-40 letters, numbers, dots, underscores, or hyphens (for example Mac-1, Laptop-1, PC-1).'
-    exit 2
+    if [ "$FCS_NONINTERACTIVE" -eq 1 ]; then
+      printf '%s\n' "$label_hint"
+      exit 2
+    fi
+    fcs_take_required 'Device label (for example Mac-1 or Laptop-1): ' "$label_hint" label
+    FCS_LABEL=$FCS_PROMPT_VALUE
   fi
 
   if [ -z "$FCS_USER" ]; then
-    FCS_USER=$(fcs_prompt 'Who uses this device: ')
-  fi
-  if [ -z "$FCS_USER" ]; then
-    printf '%s\n' 'Who uses this device is required. Pass --device-user, or run without --noninteractive to be asked.'
-    exit 2
+    if [ "$FCS_NONINTERACTIVE" -eq 1 ]; then
+      printf '%s\n' 'Who uses this device is required. Pass --device-user, or run without --noninteractive to be asked.'
+      exit 2
+    fi
+    fcs_take_required 'Who uses this device: ' 'Who uses this device is required.' text
+    FCS_USER=$FCS_PROMPT_VALUE
   fi
 
   if [ -z "$FCS_LOCATION" ]; then
     if [ -n "$FCS_LOCATION_RAW" ]; then
       FCS_LOCATION=$(fcs_norm_location "$FCS_LOCATION_RAW")
-    elif [ "$FCS_NONINTERACTIVE" -eq 0 ]; then
-      FCS_LOCATION=$(fcs_norm_location "$(fcs_prompt 'Location (home, home office, or office): ')")
     fi
   fi
   if [ -z "$FCS_LOCATION" ]; then
-    printf '%s\n' 'Location must be home, home office, or office.'
-    exit 2
+    if [ "$FCS_NONINTERACTIVE" -eq 1 ]; then
+      printf '%s\n' 'Location must be home, home office, or office.'
+      exit 2
+    fi
+    fcs_take_required 'Location (home, home office, or office): ' 'Location must be home, home office, or office.' location
+    FCS_LOCATION=$FCS_PROMPT_VALUE
   fi
 
   if [ -z "$FCS_AUTH" ]; then
@@ -226,30 +324,29 @@ fcs_resolve_intake() {
       printf '%s\n' 'Signed authorization must be Y or N. No check was run.'
       exit 2
     fi
-    FCS_AUTH=$(fcs_prompt 'Signed authorization on file? (Y/N): ')
-    ans=$(fcs_norm_yesno "$FCS_AUTH")
+    fcs_take_required 'Signed authorization on file? (Y/N): ' 'Signed authorization must be Y or N.' yesno
+    ans=$FCS_PROMPT_VALUE
+    FCS_AUTH=$ans
     if [ "$ans" = "no" ]; then
       fcs_refuse
-    fi
-    if [ "$ans" != "yes" ]; then
-      printf '%s\n' 'Signed authorization must be Y or N. No check was run.'
-      exit 2
     fi
   fi
 
   if [ -z "$FCS_CONCERN" ]; then
-    FCS_CONCERN=$(fcs_prompt "Client's main concern: ")
-  fi
-  if [ -z "$FCS_CONCERN" ]; then
-    printf '%s\n' "The client's main concern is required. Pass --concern, or run without --noninteractive to be asked."
-    exit 2
+    if [ "$FCS_NONINTERACTIVE" -eq 1 ]; then
+      printf '%s\n' "The client's main concern is required. Pass --concern, or run without --noninteractive to be asked."
+      exit 2
+    fi
+    fcs_take_required "Client's main concern: " "The client's main concern is required." text
+    FCS_CONCERN=$FCS_PROMPT_VALUE
   fi
 
   if [ -z "$FCS_TECH" ]; then
     if [ "$FCS_NONINTERACTIVE" -eq 1 ]; then
       FCS_TECH='Nick Ulrich'
     else
-      typed=$(fcs_prompt 'Technician name [Nick Ulrich]: ')
+      fcs_read_line 'Technician name [Nick Ulrich]: '
+      typed=$FCS_LINE
       if [ -z "$typed" ]; then
         FCS_TECH='Nick Ulrich'
       else
@@ -269,7 +366,7 @@ fcs_header() {
     'Folsom Cyber Shield - read-only assessment' \
     '============================================================'
   if [ "$FCS_REDACT" -eq 1 ]; then
-    printf '%s\n' "Device label: $FCS_LABEL" "Date: $FCS_GENERATED"
+    printf '%s\n' "Device label: $FCS_LABEL" "Date: $FCS_GENERATED" "User signed in: $FCS_SIGNED_IN" "Elevated as: $FCS_ELEVATED_AS"
   else
     printf '%s\n' \
       "Client: $FCS_CLIENT" \
@@ -286,7 +383,9 @@ fcs_header() {
       'Signed authorization on file: Yes' \
       "Client main concern: $FCS_CONCERN" \
       "Technician: $FCS_TECH" \
-      "Date: $FCS_GENERATED"
+      "Date: $FCS_GENERATED" \
+      "User signed in: $FCS_SIGNED_IN" \
+      "Elevated as: $FCS_ELEVATED_AS"
   fi
   if [ -n "$FCS_SAVE_NOTE" ]; then
     printf '%s\n' "$FCS_SAVE_NOTE"
@@ -844,7 +943,7 @@ fcs_check_apps() {
   FCS_APP_JSON=''
   first=1
   app_list=''
-  for dir in /Applications "$HOME/Applications"; do
+  for dir in /Applications "$FCS_TARGET_HOME/Applications"; do
     if [ -d "$dir" ]; then
       found=$(find "$dir" -maxdepth 2 -name '*.app' -type d 2>/dev/null || true)
       if [ -n "$found" ]; then
@@ -871,7 +970,8 @@ fcs_check_apps() {
     fi
     eol=$(fcs_eol_note "$name")
     if [ -n "$eol" ]; then
-      fcs_finding "$name is worth a look: $eol. Software support table copied 2026-12-11."
+      FCS_EOL_BITS="${FCS_EOL_BITS}${name}
+"
     fi
     FCS_APPS="${FCS_APPS}  $name  $ver
 "
@@ -886,6 +986,11 @@ fcs_check_apps() {
     printf '  %s %s\n' "$name" "$ver"
   done
   IFS=$saved_ifs
+  if [ -n "$FCS_EOL_BITS" ]; then
+    eol_summary=$(printf '%s\n' "$FCS_EOL_BITS" | awk 'NF && !seen[$0]++ { if (out) out = out ", "; out = out $0 } END { print out }')
+    eol_count=$(printf '%s\n' "$FCS_EOL_BITS" | awk 'NF { n++ } END { print n + 0 }')
+    fcs_finding "Out-of-support runtimes: $eol_summary ($eol_count items). Software support table copied 2026-12-11."
+  fi
   fcs_log ok 'Installed applications' ''
   fcs_result 'Application names and versions were read.'
 }
@@ -915,7 +1020,7 @@ fcs_check_remote() {
 fcs_check_startup() {
   fcs_step 'Login items and startup agents' 'Lists LaunchAgents, LaunchDaemons, and login items. Does not load them.'
   text=''
-  for dir in "$HOME/Library/LaunchAgents" /Library/LaunchAgents /Library/LaunchDaemons; do
+  for dir in "$FCS_TARGET_HOME/Library/LaunchAgents" /Library/LaunchAgents /Library/LaunchDaemons; do
     text="${text}
 $dir:"
     if [ -d "$dir" ]; then
@@ -1130,6 +1235,7 @@ fcs_eol_note() {
     {
       n = $0
       l = tolower(n)
+      if (l ~ /targeting pack/ || l ~ / sdk/ || l ~ /diagnostic pack/ || l ~ /fx resolver/ || l ~ /\.net host/) { exit }
       if (l ~ /visual c\+\+ (2005|2008|2010|2012|2013)/ && l !~ /2015/ && l !~ /2017/ && l !~ /2019/ && l !~ /2022/) {
         print "out of support"
         exit
@@ -1149,7 +1255,7 @@ fcs_check_password_managers() {
   FCS_PM_JSON=''
   seen_pm='|'
   blob=${FCS_APPS:-}
-  for dir in /Applications "$HOME/Applications"; do
+  for dir in /Applications "$FCS_TARGET_HOME/Applications"; do
     if [ -d "$dir" ]; then
       found=$(find "$dir" -maxdepth 2 -name '*.app' -type d 2>/dev/null || true)
       if [ -n "$found" ]; then
@@ -1251,7 +1357,10 @@ fcs_json_reasons() {
 
 fcs_check_accounts() {
   fcs_step 'Accounts and sign-ins' 'Local accounts with UID 500 or higher, guest, and last sign-in.'
-  main=$(id -un 2>/dev/null || true)
+  main=${FCS_SIGNED_IN:-}
+  if [ -z "$main" ]; then
+    main=$(id -un 2>/dev/null || true)
+  fi
   now=$(date +%s 2>/dev/null || printf '0')
   FCS_PRESERVE=$main
   FCS_STATIONS=''
@@ -1486,7 +1595,8 @@ fcs_check_launch_review() {
   fcs_step 'Startup item review' 'LaunchAgents and LaunchDaemons outside /System. codesign is read only.'
   FCS_TASK_TEXT=''
   FCS_TASK_JSON=''
-  for dir in /Library/LaunchAgents /Library/LaunchDaemons "$HOME/Library/LaunchAgents" "$HOME/Library/LaunchDaemons"; do
+  FCS_TASK_LOOK=0
+  for dir in /Library/LaunchAgents /Library/LaunchDaemons "$FCS_TARGET_HOME/Library/LaunchAgents" "$FCS_TARGET_HOME/Library/LaunchDaemons"; do
     [ -d "$dir" ] || continue
     found=$(find "$dir" -maxdepth 1 -name '*.plist' -type f 2>/dev/null || true)
     saved_ifs=$IFS
@@ -1511,7 +1621,7 @@ fcs_check_launch_review() {
       fi
       writable=0
       case "$program" in
-        *"/Library/Application Support/"*|*"$HOME/"*) writable=0 ;;
+        *"/Library/Application Support/"*|*"$FCS_TARGET_HOME/"*) writable=0 ;;
         *"/Users/"*"/Library/"*|*/tmp/*|*/Downloads/*) writable=1 ;;
       esac
       line=$(fcs_task_verdict "$label" "$program" "$exists" "$signer" "$sigok" '' "$writable" 0)
@@ -1520,7 +1630,7 @@ fcs_check_launch_review() {
       FCS_TASK_TEXT="${FCS_TASK_TEXT}$label | $verdict | $program
 "
       if [ "$verdict" = 'Worth a look' ]; then
-        fcs_finding "Task '$label' is worth a look: $rest."
+        FCS_TASK_LOOK=$((FCS_TASK_LOOK + 1))
         FCS_CONFIRM_ROWS="${FCS_CONFIRM_ROWS}task|$label|$rest
 "
       fi
@@ -1535,6 +1645,9 @@ fcs_check_launch_review() {
   if [ -z "$FCS_TASK_TEXT" ]; then
     FCS_TASK_TEXT='No LaunchAgents or LaunchDaemons were found outside /System.'
   fi
+  if [ "${FCS_TASK_LOOK:-0}" -gt 0 ]; then
+    fcs_finding "Scheduled tasks worth a look: $FCS_TASK_LOOK. Details are in the task review section."
+  fi
   fcs_log ok 'Startup item review' ''
   fcs_result 'Startup items outside /System were listed.'
 }
@@ -1546,7 +1659,7 @@ Clipboard-swap risk is covered by the startup item review and the login-item rev
 '
   apps=''
   count=0
-  for dir in /Applications "$HOME/Applications"; do
+  for dir in /Applications "$FCS_TARGET_HOME/Applications"; do
     [ -d "$dir" ] || continue
     found=$(find "$dir" -maxdepth 2 -name '*.app' -type d 2>/dev/null || true)
     saved_ifs=$IFS
@@ -1567,7 +1680,7 @@ Clipboard-swap risk is covered by the startup item review and the login-item rev
     IFS=$saved_ifs
   done
   secret_list=''
-  for dir in "$HOME/Desktop" "$HOME/Documents" "$HOME/Downloads" "$HOME/OneDrive" "$HOME/Library/Mobile Documents"; do
+  for dir in "$FCS_TARGET_HOME/Desktop" "$FCS_TARGET_HOME/Documents" "$FCS_TARGET_HOME/Downloads" "$FCS_TARGET_HOME/OneDrive" "$FCS_TARGET_HOME/Library/Mobile Documents"; do
     [ -d "$dir" ] || continue
     found=$(find "$dir" -maxdepth 2 -type f 2>/dev/null || true)
     saved_ifs=$IFS
@@ -1718,7 +1831,7 @@ fcs_check_browser_extensions() {
   FCS_EXT_JSON=''
   high=0
   look=0
-  for pair in "Chrome|$HOME/Library/Application Support/Google/Chrome" "Edge|$HOME/Library/Application Support/Microsoft Edge" "Brave|$HOME/Library/Application Support/BraveSoftware/Brave-Browser" "Vivaldi|$HOME/Library/Application Support/Vivaldi" "Opera|$HOME/Library/Application Support/com.operasoftware.Opera"; do
+  for pair in "Chrome|$FCS_TARGET_HOME/Library/Application Support/Google/Chrome" "Edge|$FCS_TARGET_HOME/Library/Application Support/Microsoft Edge" "Brave|$FCS_TARGET_HOME/Library/Application Support/BraveSoftware/Brave-Browser" "Vivaldi|$FCS_TARGET_HOME/Library/Application Support/Vivaldi" "Opera|$FCS_TARGET_HOME/Library/Application Support/com.operasoftware.Opera"; do
     browser=${pair%%|*}
     root=${pair#*|}
     [ -d "$root" ] || continue
@@ -1744,7 +1857,7 @@ fcs_check_browser_extensions() {
     done
     IFS=$saved_ifs
   done
-  ff_root="$HOME/Library/Application Support/Firefox/Profiles"
+  ff_root="$FCS_TARGET_HOME/Library/Application Support/Firefox/Profiles"
   if [ -d "$ff_root" ]; then
     found=$(find "$ff_root" -maxdepth 2 -name 'extensions.json' -type f 2>/dev/null || true)
     saved_ifs=$IFS
@@ -1807,7 +1920,7 @@ fcs_check_malware() {
   start_s=$(date +%s)
   cap=1200
   n=0
-  for dir in "$HOME/Downloads" "$HOME/Desktop" /tmp "$HOME/Library/LaunchAgents" /Library/LaunchAgents /Library/LaunchDaemons "$HOME/Library/Application Support"; do
+  for dir in "$FCS_TARGET_HOME/Downloads" "$FCS_TARGET_HOME/Desktop" /tmp "$FCS_TARGET_HOME/Library/LaunchAgents" /Library/LaunchAgents /Library/LaunchDaemons "$FCS_TARGET_HOME/Library/Application Support"; do
     [ -d "$dir" ] || continue
     now_s=$(date +%s)
     used=$((now_s - start_s))
@@ -2032,7 +2145,7 @@ fcs_save() {
     rel="Reports/$client_folder/$FCS_DAY"
   fi
   primary="$script_dir/$rel"
-  desktop="$HOME/Desktop/$rel"
+  desktop="$FCS_TARGET_HOME/Desktop/$rel"
   if fcs_prepare_dir "$primary"; then
     dest=$primary
   else
@@ -2095,6 +2208,7 @@ fcs_main() {
   FCS_MALWARE=${FCS_MALWARE:-0}
   FCS_MALWARE_TEXT=''
   FCS_MALWARE_JSON='{"ran":false,"tool":null,"toolVersion":null,"rulesVersion":null,"scannedPaths":[],"durationSec":null,"hits":[],"error":""}'
+  fcs_set_target_user
   fcs_banner
   printf '\n%s\n\n' 'Answer a few questions before any checks. Ctrl+C stops here.'
   fcs_resolve_intake

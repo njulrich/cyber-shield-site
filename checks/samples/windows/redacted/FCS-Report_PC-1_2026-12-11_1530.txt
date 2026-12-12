@@ -6,6 +6,8 @@ Folsom Cyber Shield - read-only assessment
 ============================================================
 Device label: PC-1
 Date: 2026-12-11 15:30
+User signed in: Jordan
+Elevated as: not elevated
 Elevated: No
 
 This script is read-only. It does not change settings, install software, start or stop services, or send this report anywhere.
@@ -30,26 +32,24 @@ Findings
 - TeamViewer present (installed and running, 15.58.4).
 - Defender signatures are 12 days old.
 - BitLocker off on C:.
-- Screensaver is not set to require a password.
 - No backup was evident from File History, OneDrive folder backup, or a backup program. System Restore needs admin to read.
-- Visual C++ 2010 redistributables (1 item) is out of support. Software support table copied 2026-12-11.
-- .NET 6 runtimes (1 item) is out of support (ended 2024-11-12). Software support table copied 2026-12-11.
+- Out-of-support runtimes: Visual C++ 2010, .NET 6 (2 items). Software support table copied 2026-12-11.
 - Jordan: Signed-in user is a local administrator. A standard daily account is safer.
 - Jordan: Remote Desktop sign-in from another computer.
 - Administrator: Built-in Administrator account is enabled.
 - Administrator: Admin account other than the main user.
 - Administrator: Password never expires.
 - OldAdmin: Admin account other than the main user.
-- OldAdmin: Enabled but unused for 143 days.
+- OldAdmin: Enabled but unused for 144 days.
 - OldAdmin: Password never expires.
 - OldAdmin: Added to Administrators.
-- NewUser: Created 3 days ago.
+- NewUser: Created 4 days ago.
 - NewUser: 12 failed sign-ins on 2026-12-09.
 - Guest: Guest account is enabled.
 - Guest: Enabled but never used.
 - Profile C:\Users\USER3 is worth a look: temporary profile.
 - This PC was set up before under another name/account; confirm with the client.
-- Task 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890' is worth a look: Task name is only a GUID or random; Target program is missing; Task is for an account that is not on this PC.
+- Scheduled tasks worth a look: 1. Details are in the task review section.
 - Possible wallet secret stored as a plain file: move to the hardware wallet / password manager or offline paper backup.
 - User Account Control is off.
 
@@ -127,9 +127,9 @@ Flagged products:
   7-Zip installed: 7-Zip 24.08 24.08
   TeamViewer present: 15.58.4
 Out of support (table copied 2026-12-11):
-  Visual C++ 2010 redistributables
+  Visual C++ 2010
     Microsoft Visual C++ 2010 x64 Redistributable
-  .NET 6 runtimes ended 2024-11-12
+  .NET 6 ended 2024-11-12
     Microsoft Windows Desktop Runtime - 6.0.36
 Applications:
   Java 8 Update 421  8.0.4210.10  Oracle
@@ -185,6 +185,7 @@ InactivityTimeoutSecs:
 Display off AC minutes: 10
 Display off DC minutes: 5
 Power scheme: Balanced
+Screen lock: configured. An inactivity limit, a password-protected screensaver, or the Windows lock-on-wake default plus a display timeout counts as configured.
 
 ------------------------------------------------------------
 Remote-access tools
@@ -256,9 +257,9 @@ Jordan | enabled=True | admin=True | rid=1001 | Worth a look
 Administrator | enabled=True | admin=True | rid=500 | Worth a look
   Reasons: Built-in Administrator account is enabled; Admin account other than the main user; Password never expires
 OldAdmin | enabled=True | admin=True | rid=1002 | Worth a look
-  Reasons: Admin account other than the main user; Enabled but unused for 143 days; Password never expires; Added to Administrators
+  Reasons: Admin account other than the main user; Enabled but unused for 144 days; Password never expires; Added to Administrators
 NewUser | enabled=True | admin=False | rid=1003 | Worth a look
-  Reasons: Created 3 days ago; 12 failed sign-ins on 2026-12-09
+  Reasons: Created 4 days ago; 12 failed sign-ins on 2026-12-09
 Quiet | enabled=True | admin=False | rid=1004 | Looks normal
 Guest | enabled=True | admin=False | rid=501 | Worth a look
   Reasons: Guest account is enabled; Enabled but never used
@@ -281,10 +282,10 @@ Earlier user names:
 Scheduled task review
 ------------------------------------------------------------
 GoogleUpdateTaskMachine | Looks normal | updater - keep
-  Run as: Jordan  Last run: 2026-12-11T09:00:00  Result: 0
+  Run as: Jordan  Last run: 2026-12-11T09:00:00  Result: 0x0 success
 A1B2C3D4-E5F6-7890-ABCD-EF1234567890 | Worth a look
   Reasons: Task name is only a GUID or random; Target program is missing; Task is for an account that is not on this PC
-  Run as: DESKTOP-RGNHQSD\Darrin DeYoung  Last run: 2025-04-26T08:00:00  Result: 0
+  Run as: DESKTOP-RGNHQSD\Darrin DeYoung  Last run: 2025-04-26T08:00:00  Result: 0x0 success
 
 ------------------------------------------------------------
 Please confirm with the client
@@ -327,4 +328,3 @@ The scanner is not downloaded by this script. Nothing is quarantined or deleted.
 
 Folsom Cyber Shield. This report stayed on this PC.
 Support tables were copied on 2026-12-11 and need a periodic update.
-

@@ -291,7 +291,7 @@ Describe 'published sample report' {
         $shut.Json | Should -Match 'Admin account other than the main user'
         $shut.Json | Should -Match 'WORKSTATION1'
         $parsed = $shut.Json | ConvertFrom-Json
-        @($parsed.header.PSObject.Properties.Name) | Should -Be @('deviceLabel','generated','elevated')
+        @($parsed.header.PSObject.Properties.Name) | Should -Be @('deviceLabel','generated','signedInUser','elevatedAs','elevated')
         $parsed.header.deviceLabel | Should -Be 'PC-1'
     }
 }
@@ -323,7 +323,7 @@ Describe 'the script file stays read-only' {
             '(?im)(?<![\w-])Start-Service\b'
             '(?im)(?<![\w-])Stop-Service\b'
             '(?im)(?<![\w-])Restart-Service\b'
-            '(?im)(?<![\w-])Start-Process\b(?! -FilePath powershell\.exe -Verb RunAs)'
+            '(?im)(?<![\w-])Start-Process\b(?! -FilePath powershell\.exe -Verb RunAs)(?! -FilePath \$fcs64BitHost)'
             '(?im)(?<![\w-])Stop-Process\b'
             '(?im)(?<![\w-])Enable-[A-Za-z]'
             '(?im)(?<![\w-])Disable-[A-Za-z]'
@@ -342,7 +342,7 @@ Describe 'the script file stays read-only' {
             $code | Should -Not -Match $pattern
         }
         @($kept | Where-Object { $_ -match 'Out-File' }).Count | Should -Be 1
-        @($kept | Where-Object { $_ -match 'Start-Process' }).Count | Should -Be 1
+        @($kept | Where-Object { $_ -match 'Start-Process' }).Count | Should -Be 2
         $code | Should -Not -Match '-NoNetwork:\[bool\]'
         $code | Should -Not -Match '-Redact:\[bool\]'
         $code | Should -Not -Match '@\(\$software\.Products\)'
@@ -500,6 +500,9 @@ Describe 'password managers, backup, and end of life' {
             [ordered]@{ Name = 'Microsoft .NET Runtime - 8.0.11'; Version = '8.0.11' }
             [ordered]@{ Name = 'Microsoft ASP.NET Core 8.0.11'; Version = '8.0.11' }
             [ordered]@{ Name = 'Microsoft .NET SDK 8.0.11'; Version = '8.0.11' }
+            [ordered]@{ Name = 'Microsoft .NET Targeting Pack - 8.0.11'; Version = '8.0.11' }
+            [ordered]@{ Name = 'Microsoft ASP.NET Core 8.0 Diagnostic Pack'; Version = '8.0.11' }
+            [ordered]@{ Name = '.NET Host FX Resolver'; Version = '8.0.11' }
             [ordered]@{ Name = 'Microsoft Windows Desktop Runtime - 8.0.10'; Version = '8.0.10' }
             [ordered]@{ Name = 'Microsoft .NET Runtime - 9.0.0'; Version = '9.0.0' }
             [ordered]@{ Name = 'Microsoft Visual C++ 2010 x64 Redistributable'; Version = '10.0.40219' }
@@ -509,15 +512,20 @@ Describe 'password managers, backup, and end of life' {
         )
         $lines = @(Get-FCSEndOfLifeFindings $products)
         $text = $lines -join "`n"
-        $text | Should -Match '\.NET 6 runtimes \(1 item\) is out of support \(ended 2024-11-12\)'
-        $text | Should -Match '\.NET 8 runtimes \(5 items\) are out of support \(ended 2026-11-10\)'
-        $text | Should -Match '\.NET 9 runtimes \(1 item\) is out of support \(ended 2026-11-10\)'
+        $text | Should -Match 'Out-of-support runtimes: '
+        $text | Should -Match '\.NET 6'
+        $text | Should -Match '\.NET 8'
+        $text | Should -Match '\.NET 9'
         $text | Should -Not -Match '2026-05-12'
         $text | Should -Not -Match 'Framework 4.8'
         $text | Should -Match '2010'
         $text | Should -Match 'Python 3.10'
         $text | Should -Not -Match '2015-2022'
-        @($lines | Where-Object { $_ -match '\.NET 8 runtimes' }).Count | Should -Be 1
+        $text | Should -Not -Match 'SDK'
+        $text | Should -Not -Match 'Targeting Pack'
+        $text | Should -Not -Match 'Diagnostic Pack'
+        $text | Should -Not -Match 'FX Resolver'
+        @($lines | Where-Object { $_ -match 'Out-of-support runtimes' }).Count | Should -Be 1
         $text | Should -Not -Match 'Desktop Runtime - 8'
     }
 
@@ -550,7 +558,8 @@ Describe 'elevation' {
     It 'prompts only when the window is interactive and not already elevated' {
         Get-FCSElevationDecision -IsElevated $false -NonInteractive $false -NoElevate $false | Should -Be 'prompt'
         Get-FCSElevationDecision -IsElevated $true -NonInteractive $false -NoElevate $false | Should -Be 'continue'
-        Get-FCSElevationDecision -IsElevated $false -NonInteractive $true -NoElevate $false | Should -Be 'continue'
+        Get-FCSElevationDecision -IsElevated $false -NonInteractive $true -NoElevate $false | Should -Be 'relaunch'
+        Get-FCSElevationDecision -IsElevated $false -NonInteractive $true -NoElevate $true | Should -Be 'continue'
         Get-FCSElevationDecision -IsElevated $false -NonInteractive $false -NoElevate $true | Should -Be 'continue'
     }
 
@@ -771,15 +780,15 @@ Describe 'security settings, extensions, and malware scan' {
         ($items | Where-Object { $_.id -eq 'uac' }).status | Should -Be 'Worth a look'
         ($items | Where-Object { $_.id -eq 'defender-tamper' }).status | Should -Be 'Worth a look'
         ($items | Where-Object { $_.id -eq 'smb1' }).status | Should -Be 'Worth a look'
-        ($items | Where-Object { $_.id -eq 'gatekeeper' }).status | Should -Be 'Good'
+        @($items | Where-Object { $_.id -eq 'sip' -or $_.id -eq 'gatekeeper' }).Count | Should -Be 0
         $lines = @(Get-FCSHardeningFindings $items)
         $text = $lines -join "`n"
         $text | Should -Match 'User Account Control is off'
         $text | Should -Match 'tamper protection is off'
         $text | Should -Match 'RunAsPPL'
-        $text | Should -Match 'System Integrity Protection is off'
+        $text | Should -Not -Match 'System Integrity Protection'
         $text | Should -Not -Match 'SMBv1'
-        $text | Should -Not -Match 'Gatekeeper is off'
+        $text | Should -Not -Match 'Gatekeeper'
     }
 
     It 'rates a debugger extension high and a store extension low' {
@@ -810,5 +819,190 @@ Describe 'security settings, extensions, and malware scan' {
         $hits[0].rule | Should -Be 'Demo_Rule'
         $hits[0].score | Should -Be 80
         Resolve-FCSLokiTool -ToolsRoot 'C:\missing-tools' | Should -Be $null
+    }
+}
+
+Describe 'regressions from the Windows 11 Home 26H2 run' {
+    It 'does not assign the read-only HOME variable' {
+        $raw = Get-Content -LiteralPath $script:WinScript -Raw
+        $code = [regex]::Replace($raw, '(?s)<#.*?#>', '')
+        $code | Should -Not -Match '(?m)^\s*\$home\s*='
+        $code | Should -Not -Match '(?m)^\s*\$HOME\s*='
+    }
+
+    It 'says a failed wallet check could not be checked' {
+        $text = @(Format-FCSExtraReportSections -Assessment ([ordered]@{
+            cryptoWallets = [ordered]@{ CheckStatus = 'error'; CheckMessage = 'Cannot overwrite variable HOME' }
+        })) -join "`n"
+        $text | Should -Match 'Could not be checked \(error\)'
+        $text | Should -Not -Match 'Wallet apps: none found'
+    }
+
+    It 'resolves quoted paths, arguments, and environment variables before calling a task missing' {
+        $seen = @{
+            'C:\Program Files (x86)\BraveSoftware\Update\BraveUpdate.exe' = $true
+            'C:\Program Files\Common Files\Microsoft Shared\ClickToRun\OfficeC2RClient.exe' = $true
+            'C:\Windows\System32\rundll32.exe' = $true
+        }
+        $exists = { param($Path) return [bool]$seen.ContainsKey($Path) }
+        $quoted = Resolve-FCSTaskProgram -Execute '"C:\Program Files (x86)\BraveSoftware\Update\BraveUpdate.exe" /c' -Arguments '' -ComHandler $false -PathExists $exists
+        $quoted.exists | Should -Be $true
+        $quoted.exe | Should -Be 'C:\Program Files (x86)\BraveSoftware\Update\BraveUpdate.exe'
+        $env:CommonProgramFiles = 'C:\Program Files (x86)\Common Files'
+        $office = Resolve-FCSTaskProgram -Execute '%CommonProgramFiles%\Microsoft Shared\ClickToRun\OfficeC2RClient.exe' -Arguments '' -ComHandler $false -PathExists $exists
+        $office.exists | Should -Be $true
+        $com = Resolve-FCSTaskProgram -Execute '' -Arguments '' -ComHandler $true -PathExists $exists
+        $com.exists | Should -Be $true
+        $com.comHandler | Should -Be $true
+        $bare = Resolve-FCSTaskProgram -Execute 'rundll32.exe' -Arguments '' -ComHandler $false -PathExists $exists
+        $bare.exists | Should -Be $true
+        $missing = Resolve-FCSTaskProgram -Execute 'C:\no-such\missing.exe' -Arguments '' -ComHandler $false -PathExists $exists
+        $missing.exists | Should -Be $false
+    }
+
+    It 'keeps the signed-in user by SID and by name' {
+        $sids = @{ 'S-1-5-21-1-1004' = $true }
+        $names = @{ 'nickm' = $true }
+        $bySid = Test-FCSRemovedRunAs -Sid 'S-1-5-21-1-1004' -RunAs '' -AccountSids $sids -AccountNames $names
+        $bySid | Should -Be $false
+        $byName = Test-FCSRemovedRunAs -Sid '' -RunAs 'nickm' -AccountSids $sids -AccountNames $names
+        $byName | Should -Be $false
+        $byDomain = Test-FCSRemovedRunAs -Sid '' -RunAs 'NICKSLAPTOP\nickm' -AccountSids $sids -AccountNames $names
+        $byDomain | Should -Be $false
+        $blank = Test-FCSRemovedRunAs -Sid '' -RunAs '' -AccountSids $sids -AccountNames $names
+        $blank | Should -Be $false
+        $gone = Test-FCSRemovedRunAs -Sid 'S-1-5-21-9-1002' -RunAs 'olduser' -AccountSids $sids -AccountNames $names
+        $gone | Should -Be $true
+    }
+
+    It 'drops NT AUTHORITY and the current user from device history' {
+        $clues = Get-FCSHistoryClues -Text 'NT AUTHORITY\SYSTEM and NICKSLAPTOP\nickm and OLDPC\olduser' -Source 'scheduled task'
+        $history = Merge-FCSDeviceHistory -Clues $clues -CurrentComputer 'NICKSLAPTOP' -CurrentUsers @('nickm') -InstallDate $null -EarlierDates @()
+        @($history.earlierComputers | ForEach-Object { $_.name }) | Should -Not -Contain 'AUTHORITY'
+        @($history.earlierComputers | ForEach-Object { $_.name }) | Should -Not -Contain 'NT AUTHORITY'
+        @($history.earlierComputers | ForEach-Object { $_.name }) | Should -Not -Contain 'NICKSLAPTOP'
+        @($history.earlierUsers | ForEach-Object { $_.name }) | Should -Not -Contain 'nickm'
+        @($history.earlierUsers | ForEach-Object { $_.name }) | Should -Contain 'olduser'
+    }
+
+    It 'accepts Default and Profile folders and skips Guest' {
+        Test-FCSBrowserProfileName 'Default' | Should -Be $true
+        Test-FCSBrowserProfileName 'Profile 1' | Should -Be $true
+        Test-FCSBrowserProfileName 'Guest Profile' | Should -Be $false
+        Test-FCSBrowserProfileName 'System Profile' | Should -Be $false
+    }
+
+    It 'uses the Windows default when a security setting is simply not set' {
+        $items = Get-FCSHardeningItems -Values @{}
+        ($items | Where-Object { $_.id -eq 'ps-scriptblock' }).value | Should -Be 'Not set (Windows default: off)'
+        ($items | Where-Object { $_.id -eq 'ps-scriptblock' }).status | Should -Be 'Worth a look'
+        ($items | Where-Object { $_.id -eq 'smartscreen' }).value | Should -Be 'Not set (Windows default: on)'
+        ($items | Where-Object { $_.id -eq 'smartscreen' }).status | Should -Be 'Good'
+        ($items | Where-Object { $_.id -eq 'guest' }).status | Should -Be 'Good'
+        $failed = Get-FCSHardeningItems -Values @{ GuestReadError = $true }
+        ($failed | Where-Object { $_.id -eq 'guest' }).status | Should -Be 'Unknown'
+        @($items | Where-Object { $_.id -eq 'sip' }).Count | Should -Be 0
+    }
+
+    It 'treats an inactivity limit or a display timeout as a configured screen lock' {
+        Test-FCSScreenLockConfigured -IdleSeconds 600 -SaverSecure $false -TimeoutSeconds 0 -DisplayOffMinutes $null | Should -Be $true
+        Test-FCSScreenLockConfigured -IdleSeconds $null -SaverSecure $false -TimeoutSeconds 0 -DisplayOffMinutes 5 | Should -Be $true
+        Test-FCSScreenLockConfigured -IdleSeconds $null -SaverSecure $false -TimeoutSeconds 0 -DisplayOffMinutes $null | Should -Be $false
+    }
+
+    It 'puts end-of-life and task issues on one findings line each' {
+        $products = @(
+            [ordered]@{ Name = 'Microsoft Windows Desktop Runtime - 6.0.36'; Version = '6.0.36' }
+            [ordered]@{ Name = 'Microsoft Visual C++ 2008 Redistributable'; Version = '9.0' }
+        )
+        $eol = @(Get-FCSEndOfLifeFindings $products)
+        $eol.Count | Should -Be 1
+        $eol[0] | Should -Match 'Out-of-support runtimes:'
+        $tasks = @(
+            [ordered]@{ name = 'One'; verdict = 'Worth a look'; reasons = @('Target program is missing') }
+            [ordered]@{ name = 'Two'; verdict = 'Worth a look'; reasons = @('Task is for an account that is not on this PC') }
+            [ordered]@{ name = 'Three'; verdict = 'Looks normal'; reasons = @() }
+        )
+        $lines = @(Get-FCSTaskReviewFindings $tasks)
+        $lines.Count | Should -Be 1
+        $lines[0] | Should -Match 'Scheduled tasks worth a look: 2'
+    }
+
+    It 'treats a valid signature from any publisher as normal and formats task times' {
+        $hp = Get-FCSTaskVerdict -Task ([ordered]@{
+            name = 'HPPrinterHealthMonitor'
+            runAs = 'SYSTEM'
+            sid = 'S-1-5-18'
+            exe = 'C:\Program Files\HP\HPPrinterHealthMonitor.exe'
+            exists = $true
+            signatureStatus = 'Valid'
+            signer = 'CN=HP Inc.'
+        }) -AccountSids @{} -AccountNames @{}
+        $hp.verdict | Should -Be 'Looks normal'
+        $hp.reasons | Should -Not -Contain 'Signer is not a well-known vendor'
+        Format-FCSTaskLastRun '1999-11-30T00:00:00' | Should -Be 'never'
+        Format-FCSTaskResult 0x80070002 | Should -Match 'file not found'
+        Format-FCSTaskResult 0x41303 | Should -Match 'never run'
+        Format-FCSTaskResult 0x41325 | Should -Match 'queued'
+    }
+
+    It 'fills an administrator enabled flag from the matching account name' {
+        $members = New-Object System.Collections.Generic.List[object]
+        $members.Add([ordered]@{ Name = 'MicrosoftAccount\nickm@outlook.com'; Sid = ''; Class = 'User'; Enabled = $null; Rid = $null })
+        $accounts = @(
+            [ordered]@{ name = 'nickm'; sid = 'S-1-5-21-1-1004'; enabled = $true; rid = 1004 }
+        )
+        Add-FCSMemberAccountDetails -Members $members -Accounts $accounts
+        $members[0].Enabled | Should -Be $true
+        $members[0].Rid | Should -Be 1004
+    }
+
+    It 'relaunches 32-bit PowerShell on 64-bit Windows and stops a second blank answer' {
+        Test-FCSNeeds64BitRelaunch -RunningOnWindows $true -Is64BitOperatingSystem $true -Is64BitProcess $false | Should -Be $true
+        Test-FCSNeeds64BitRelaunch -RunningOnWindows $true -Is64BitOperatingSystem $true -Is64BitProcess $true | Should -Be $false
+        Test-FCSNeeds64BitRelaunch -RunningOnWindows $false -Is64BitOperatingSystem $false -Is64BitProcess $false | Should -Be $false
+        $script:FCSInputQueue = New-Object System.Collections.Generic.List[string]
+        $script:FCSInputQueue.Add('')
+        $script:FCSInputQueue.Add('')
+        $script:FCSInputQueue.Add('')
+        $stopped = Resolve-FCSIntake -NonInteractive:$false -Authorized 'Y' -ClientName 'Hale Family Workshop' -ContactPerson 'Jordan Hale' -DeviceLabel 'PC-1' -DeviceUser 'Sam Rivera' -Concern 'popups'
+        $stopped.Ok | Should -Be $false
+        $stopped.Message | Should -Be 'Stopped, no report written.'
+        $script:FCSInputQueue = New-Object System.Collections.Generic.List[string]
+        $script:FCSInputQueue.Add('')
+        $script:FCSInputQueue.Add('hom')
+        $script:FCSInputQueue.Add('home')
+        $script:FCSInputQueue.Add('')
+        $retried = Resolve-FCSIntake -NonInteractive:$false -Authorized 'Y' -ClientName 'Hale Family Workshop' -ContactPerson 'Jordan Hale' -DeviceLabel 'PC-1' -DeviceUser 'Sam Rivera' -Concern 'popups'
+        $retried.Ok | Should -Be $true
+        $retried.Intake.Location | Should -Be 'home'
+    }
+
+    It 'uses the interactive user instead of the elevated account' {
+        $choice = Resolve-FCSSignedInChoice -ComputerSystemUser 'NICKSLAPTOP\nickm' -ExplorerOwner 'NICKSLAPTOP\nickm' -QuserName 'nickm' -ElevatedUser 'NickAdmin'
+        $choice.SignedInUser | Should -Be 'nickm'
+        $choice.ElevatedAs | Should -Be 'NickAdmin'
+        $path = Resolve-FCSProfilePath -SignedInUser 'nickm' -ProfileImagePath 'C:\Users\nickm' -ElevatedProfile 'C:\Users\NickAdmin'
+        $path | Should -Be 'C:\Users\nickm'
+        $q = Get-FCSQuserName -Text "USERNAME              SESSIONNAME`n nickm                 console"
+        $q | Should -Be 'nickm'
+    }
+
+    It 'quotes a path with spaces and forwards the report folder' {
+        $bound = Get-FCSForwardedParameters -Intake ([ordered]@{
+            ClientName = 'Hale'
+            ContactPerson = 'Jordan'
+            ContactInfo = ''
+            DeviceLabel = 'PC-1'
+            DeviceUser = 'Sam'
+            Location = 'home'
+            Concern = 'popups'
+            Technician = 'Nick Ulrich'
+        }) -Bound @{} -ReportRoot 'D:\Folsom Cyber Shield\Windows'
+        $line = Get-FCSRelaunchArguments -ScriptPath 'D:\Folsom Cyber Shield\Windows\Invoke-FCSAssessment.ps1' -Bound $bound
+        $line | Should -Match '"D:\\Folsom Cyber Shield\\Windows\\Invoke-FCSAssessment.ps1"'
+        $line | Should -Match '"D:\\Folsom Cyber Shield\\Windows"'
+        $line | Should -Match '-ReportRoot'
+        $line | Should -Match '-Authorized'
     }
 }

@@ -5,7 +5,7 @@
   "platform": "macOS",
   "redacted": true,
   "deviceLabel": "Mac-1",
-  "header": {"deviceLabel":"Mac-1","generated":"2026-12-11 15:30"},
+  "header": {"deviceLabel":"Mac-1","generated":"2026-12-11 15:30","signedInUser":"jordan","elevatedAs":"not elevated"},
   "saveNote": "",
   "findings": "- FileVault is off.\n- The firewall is off.\n- Java installed (Java 8 Update 421).\n- TeamViewer present.\n- Remote Login (SSH) looks on (port 22 is listening).\n- AirDrop is set to Everyone.\n- Screen lock does not look configured.\n- No Time Machine backup was evident.\n- jordan: Signed-in user is a local administrator. A standard daily account is safer.\n- jordan: Remote Desktop sign-in from another computer.\n- OldAdmin: Admin account other than the main user.\n- OldAdmin: Enabled but unused for 143 days.\n- NewUser: Created 3 days ago.\n- NewUser: 12 failed sign-ins on 2026-12-09.\n- Guest: Guest account is enabled.\n- Guest: Enabled but never used.",
   "log": "[ok] macOS version and hardware\n[skipped] Pending Apple updates | network is off by default\n[ok] FileVault\n[ok] Firewall and stealth mode\n[ok] Gatekeeper and SIP\n[ok] Screen lock\n[ok] Administrator accounts\n[ok] Installed applications\n[ok] Password managers\n[ok] Time Machine\n[ok] Accounts and sign-ins\n[ok] Remote-access tools\n[ok] Login items and startup agents\n[ok] Sharing services",
