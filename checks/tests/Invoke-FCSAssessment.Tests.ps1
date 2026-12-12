@@ -301,7 +301,7 @@ Describe 'the script file stays read-only' {
         $raw = Get-Content -LiteralPath $script:WinScript -Raw
         $raw | Should -Match 'This script is read-only'
         $raw | Should -Match 'signed authorization'
-        $raw | Should -Match '\$NoNetwork = \$true'
+        $raw | Should -Match '\$NoNetwork = ''true'''
         $raw | Should -Match 'IsInstalled=0'
         $raw | Should -Match 'disable-interactivity'
         $raw | Should -Not -Match 'accept-source-agreements'
@@ -570,7 +570,8 @@ Describe 'elevation' {
         $line | Should -Match 'Invoke-FCSAssessment.ps1'
         $line | Should -Match '-ClientName "Hale Family"'
         $line | Should -Match '-Redact'
-        $line | Should -Match '-NoNetwork:\$false'
+        $line | Should -Match '-NoNetwork false'
+        $line | Should -Not -Match '-NoNetwork:\$'
         $line | Should -Not -Match '-NoNetwork:\[bool\]'
     }
 
@@ -1004,5 +1005,129 @@ Describe 'regressions from the Windows 11 Home 26H2 run' {
         $line | Should -Match '"D:\\Folsom Cyber Shield\\Windows"'
         $line | Should -Match '-ReportRoot'
         $line | Should -Match '-Authorized'
+    }
+}
+
+Describe 'powershell -File parameter binding' {
+    It 'turns the accepted words into a real bool and ignores junk' {
+        Convert-FCSFileBool $true $true | Should -Be $true
+        Convert-FCSFileBool $false $true | Should -Be $false
+        Convert-FCSFileBool 'true' $true | Should -Be $true
+        Convert-FCSFileBool 'false' $true | Should -Be $false
+        Convert-FCSFileBool '$true' $true | Should -Be $true
+        Convert-FCSFileBool '$false' $true | Should -Be $false
+        Convert-FCSFileBool '1' $false | Should -Be $true
+        Convert-FCSFileBool '0' $true | Should -Be $false
+        Convert-FCSFileBool 'maybe' $true | Should -Be $true
+    }
+
+    It 'binds a relaunch line through pwsh -File when the path has spaces' {
+        $folder = Join-Path ([System.IO.Path]::GetTempPath()) 'Folsom Cyber Shield'
+        New-Item -ItemType Directory -Force -Path $folder | Out-Null
+        $copy = Join-Path $folder 'Invoke-FCSAssessment.ps1'
+        Copy-Item -LiteralPath $script:WinScript -Destination $copy -Force
+        $bound = @{
+            ParameterCheck = [switch]$true
+            ClientName = 'Hale Family'
+            NoNetwork = $false
+            ReportRoot = 'D:\Folsom Cyber Shield\Windows'
+            Authorized = 'Y'
+            DeviceLabel = 'PC-1'
+        }
+        $line = Get-FCSRelaunchArguments -ScriptPath $copy -Bound $bound
+        $line | Should -Not -Match ':\$true'
+        $line | Should -Not -Match ':\$false'
+        $line | Should -Match '-NoNetwork false'
+        $line | Should -Match '"D:\\Folsom Cyber Shield\\Windows"'
+        $hosts = @()
+        foreach ($name in @('pwsh', 'powershell')) {
+            $cmd = Get-Command $name -ErrorAction SilentlyContinue
+            if ($cmd) { $hosts += $cmd.Source }
+        }
+        $hosts.Count | Should -BeGreaterThan 0
+        $words = New-Object System.Collections.Generic.List[string]
+        $current = New-Object System.Text.StringBuilder
+        $quoted = $false
+        for ($i = 0; $i -lt $line.Length; $i++) {
+            $ch = $line[$i]
+            if ($ch -eq '"') {
+                if ($quoted -and ($i + 1) -lt $line.Length -and $line[$i + 1] -eq '"') {
+                    [void]$current.Append('"')
+                    $i++
+                } else { $quoted = -not $quoted }
+                continue
+            }
+            if ($ch -eq ' ' -and -not $quoted) {
+                if ($current.Length -gt 0) { $words.Add($current.ToString()); [void]$current.Clear() }
+                continue
+            }
+            [void]$current.Append($ch)
+        }
+        if ($current.Length -gt 0) { $words.Add($current.ToString()) }
+        foreach ($hostExe in $hosts) {
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $hostExe
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            foreach ($word in $words) { [void]$psi.ArgumentList.Add($word) }
+            $proc = [System.Diagnostics.Process]::Start($psi)
+            $stdout = $proc.StandardOutput.ReadToEnd()
+            $stderr = $proc.StandardError.ReadToEnd()
+            $proc.WaitForExit()
+            $combined = $stdout + "`n" + $stderr
+            $proc.ExitCode | Should -Be 0
+            $combined | Should -Match 'PARAMCHECK NoNetwork=false'
+            $combined | Should -Match 'PARAMCHECK ReportRoot=D:\\Folsom Cyber Shield\\Windows'
+            $combined | Should -Match 'PARAMCHECK ClientName=Hale Family'
+            $combined | Should -Not -Match 'ParameterArgumentTransformationError'
+            $combined | Should -Not -Match 'Cannot convert value'
+        }
+        $direct = New-Object System.Diagnostics.ProcessStartInfo
+        $direct.FileName = $hosts[0]
+        $direct.UseShellExecute = $false
+        $direct.RedirectStandardOutput = $true
+        $direct.RedirectStandardError = $true
+        foreach ($arg in @(
+            '-NoProfile', '-File', $copy, '-ParameterCheck', '-NoNetwork:$true',
+            '-ReportRoot', 'D:\Folsom Cyber Shield\Windows'
+        )) { [void]$direct.ArgumentList.Add($arg) }
+        $again = [System.Diagnostics.Process]::Start($direct)
+        $out2 = $again.StandardOutput.ReadToEnd()
+        $err2 = $again.StandardError.ReadToEnd()
+        $again.WaitForExit()
+        $again.ExitCode | Should -Be 0
+        ($out2 + $err2) | Should -Match 'PARAMCHECK NoNetwork=true'
+        foreach ($word in @('false', '$false', '0', 'true', '$true', '1')) {
+            $one = New-Object System.Diagnostics.ProcessStartInfo
+            $one.FileName = $hosts[0]
+            $one.UseShellExecute = $false
+            $one.RedirectStandardOutput = $true
+            $one.RedirectStandardError = $true
+            foreach ($arg in @('-NoProfile', '-File', $copy, '-ParameterCheck', '-NoNetwork', $word)) {
+                [void]$one.ArgumentList.Add($arg)
+            }
+            $run = [System.Diagnostics.Process]::Start($one)
+            $text = $run.StandardOutput.ReadToEnd() + $run.StandardError.ReadToEnd()
+            $run.WaitForExit()
+            $run.ExitCode | Should -Be 0
+            $expect = 'false'
+            if ($word -match 'true|1') { $expect = 'true' }
+            $text | Should -Match ('PARAMCHECK NoNetwork=' + $expect)
+        }
+        $allow = New-Object System.Diagnostics.ProcessStartInfo
+        $allow.FileName = $hosts[0]
+        $allow.UseShellExecute = $false
+        $allow.RedirectStandardOutput = $true
+        $allow.RedirectStandardError = $true
+        foreach ($arg in @('-NoProfile', '-File', $copy, '-ParameterCheck', '-AllowNetwork', '-NoNetwork', 'true')) {
+            [void]$allow.ArgumentList.Add($arg)
+        }
+        $allowed = [System.Diagnostics.Process]::Start($allow)
+        $allowText = $allowed.StandardOutput.ReadToEnd()
+        $allowed.WaitForExit()
+        $allowed.ExitCode | Should -Be 0
+        $allowText | Should -Match 'PARAMCHECK NoNetwork=false'
+        Remove-Item -LiteralPath $copy -Force
     }
 }

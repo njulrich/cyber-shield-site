@@ -24,7 +24,13 @@ param(
     [string]$Concern,
     [string]$Technician,
     [switch]$Redact,
-    [bool]$NoNetwork = $true,
+    # Network stays off unless -AllowNetwork is passed. -NoNetwork is a string so
+    # powershell.exe -File can bind it. -File passes every argument as text, and a
+    # [bool] parameter rejects -NoNetwork:$true with "Cannot convert value System.String".
+    # Accepted words: true, false, $true, $false, 1, 0. Default is true (no network).
+    [string]$NoNetwork = 'true',
+    [switch]$AllowNetwork,
+    [switch]$ParameterCheck,
     [switch]$NonInteractive,
     [switch]$NoElevate,
     [switch]$MalwareScan,
@@ -1327,7 +1333,20 @@ function Format-FCSQuotedArg {
     return '"' + ($Text -replace '"', '""') + '"'
 }
 
+function Convert-FCSFileBool {
+    # Words that powershell -File can pass. Anything else keeps the default.
+    param($Value, $Default = $true)
+    if ($null -eq $Value) { return [bool]$Default }
+    if ($Value -is [bool]) { return [bool]$Value }
+    $text = ([string]$Value).Trim()
+    if ($text.Length -eq 0) { return [bool]$Default }
+    if ($text -match '^(?i)(\$true|true|1)$') { return $true }
+    if ($text -match '^(?i)(\$false|false|0)$') { return $false }
+    return [bool]$Default
+}
+
 function Get-FCSRelaunchArguments {
+    # Never emit -Name:$true or -Name:$false. powershell.exe -File cannot bind those to [bool].
     param([string]$ScriptPath, $Bound)
     $pieces = New-Object System.Collections.Generic.List[string]
     $pieces.Add('-NoProfile')
@@ -1343,8 +1362,9 @@ function Get-FCSRelaunchArguments {
         $value = $Bound[$key]
         if ($value -is [System.Management.Automation.SwitchParameter]) {
             if ($value.IsPresent) { $pieces.Add('-' + $key) }
-        } elseif ($value -is [bool]) {
-            if ($value) { $pieces.Add('-' + $key + ':$true') } else { $pieces.Add('-' + $key + ':$false') }
+        } elseif ($key -eq 'NoNetwork' -or $value -is [bool]) {
+            $pieces.Add('-' + $key)
+            if (Convert-FCSFileBool $value $true) { $pieces.Add('true') } else { $pieces.Add('false') }
         } else {
             $pieces.Add('-' + $key)
             $pieces.Add((Format-FCSQuotedArg ([string]$value)))
@@ -3963,7 +3983,7 @@ function Get-FCSPendingUpdates {
         if ($item.KBArticleIDs) { $kb = [string]::Join(', ', @($item.KBArticleIDs)) }
         $list.Add([ordered]@{ Title = [string]$item.Title; KB = $kb; Severity = [string]$item.MsrcSeverity })
     }
-    $note = 'Offline search only. It may be empty. Pass -NoNetwork:$false for a live list. That still does not install updates.'
+    $note = 'Offline search only. It may be empty. Pass -AllowNetwork for a live list. That still does not install updates.'
     if (-not $NoNetwork) { $note = 'Live list only. Nothing was downloaded or installed.' }
     return [ordered]@{
         Mode = $mode
@@ -4016,7 +4036,7 @@ function Get-FCSWingetList {
     if ($NoNetwork) {
         return [ordered]@{
             CheckStatus = 'skipped'
-            CheckMessage = 'winget was not run. Network queries are off by default. Re-run with -NoNetwork:$false to allow a winget list query. It does not install anything.'
+            CheckMessage = 'winget was not run. Network queries are off by default. Re-run with -AllowNetwork to allow a winget list query. It does not install anything.'
             ConsoleResult = 'skipped (network is off by default)'
             Packages = (New-Object System.Collections.Generic.List[object])
         }
@@ -5236,7 +5256,20 @@ function Complete-FCSRun {
 
 function Invoke-FCSAssessment {
     # Do not write -Name:[bool]$var. Windows PowerShell 5.1 treats that as a string.
-    Write-FCSBanner -NoNetwork $NoNetwork -Redact ([bool]$Redact)
+    # Do not store this in $NoNetwork. That parameter is a [string], and a bool
+    # $false assigned back into it becomes the text "False", which is still true.
+    $script:FCSNoNetwork = Convert-FCSFileBool $NoNetwork $true
+    if ($AllowNetwork) { $script:FCSNoNetwork = $false }
+    if ($ParameterCheck) {
+        # Write-Host, not Write-Output. The script assigns this function to $exitCode,
+        # which would swallow pipeline output. The host stream is what a caller reads.
+        Write-Host ('PARAMCHECK NoNetwork=' + $(if ($script:FCSNoNetwork) { 'true' } else { 'false' }))
+        Write-Host ('PARAMCHECK AllowNetwork=' + $(if ($AllowNetwork) { 'true' } else { 'false' }))
+        Write-Host ('PARAMCHECK ReportRoot=' + [string]$ReportRoot)
+        Write-Host ('PARAMCHECK ClientName=' + [string]$ClientName)
+        return 0
+    }
+    Write-FCSBanner -NoNetwork ([bool]$script:FCSNoNetwork) -Redact ([bool]$Redact)
     if (-not [string]::IsNullOrWhiteSpace($Authorized)) {
         $earlyAuth = Convert-FCSYesNo $Authorized
         if ($earlyAuth -eq $false) {
@@ -5332,14 +5365,14 @@ function Invoke-FCSAssessment {
     if ($admin) { Write-Host 'This window is elevated.' }
     else { Write-Host 'This window is not elevated. BitLocker, Secure Boot, TPM, and sign-in history will be reported as needs admin.' }
 
-    $noNet = [bool]$NoNetwork
+    $noNet = [bool]$script:FCSNoNetwork
     $checks = @(
         @{ Name = 'Operating system'; About = 'Windows edition, version, build, and the end-of-support date from the built-in table.'; Script = { Get-FCSOsInfo } }
-        @{ Name = 'Pending Windows updates'; About = 'A read-only Windows Update search. Nothing is downloaded or installed.'; Script = { Get-FCSPendingUpdates -NoNetwork ([bool]$script:NoNetwork) } }
+        @{ Name = 'Pending Windows updates'; About = 'A read-only Windows Update search. Nothing is downloaded or installed.'; Script = { Get-FCSPendingUpdates -NoNetwork ([bool]$script:FCSNoNetwork) } }
         @{ Name = 'Installed software'; About = 'Names and versions from the uninstall registry (64-bit, 32-bit, and this user).'; Script = { Get-FCSInstalledSoftware } }
         @{ Name = 'Password managers'; About = 'Looks for Proton Pass, Bitwarden, 1Password, and similar programs.'; Script = { Get-FCSPasswordManagers } }
         @{ Name = 'Backup'; About = 'File History, OneDrive folder backup, System Restore if readable, and common backup programs.'; Script = { Get-FCSBackupStatus -Products (Get-FCSProp (Get-FCSInstalledSoftware) 'Products') -IsAdmin ([bool]$script:FCSIsAdmin) } }
-        @{ Name = 'winget'; About = 'Optional package list. Skipped unless network queries are turned on.'; Script = { Get-FCSWingetList -NoNetwork ([bool]$script:NoNetwork) } }
+        @{ Name = 'winget'; About = 'Optional package list. Skipped unless network queries are turned on.'; Script = { Get-FCSWingetList -NoNetwork ([bool]$script:FCSNoNetwork) } }
         @{ Name = 'Antivirus'; About = 'Microsoft Defender and the Security Center list of antivirus products.'; Script = { Get-FCSAntivirus } }
         @{ Name = 'Firewall'; About = 'Whether the Domain, Private, and Public firewall profiles are on.'; Script = { Get-FCSFirewall } }
         @{ Name = 'BitLocker'; About = 'Whether each drive is encrypted. Windows only answers this in an administrator window.'; RequiresAdmin = $true; AdminMessage = 'BitLocker status is only available in an elevated PowerShell window.'; Script = { Get-FCSBitLocker } }
