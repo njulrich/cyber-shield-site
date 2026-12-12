@@ -1,0 +1,184 @@
+*** SAMPLE REPORT - FAKE DATA - NOT A REAL MAC ***
+Names, serial numbers, and addresses in this file were invented.
+============================================================
+Folsom Cyber Shield - read-only assessment
+============================================================
+Client: Hale Family Workshop
+Contact: Jordan Hale
+Contact phone or email: 916-555-0148
+Device label: Mac-1
+Who uses this device: Sam Rivera
+Location: home office
+Signed authorization on file: Yes
+Client main concern: Browser popups and a slow computer
+Technician: Nick Ulrich
+Date: 2026-12-11 15:30
+User signed in: jordan
+Elevated as: not elevated
+
+This script is read-only. It does not change settings, install software, start or stop services, or send this report anywhere.
+Run this only with the client's signed authorization.
+Nothing in this report is sent off this Mac.
+Collected: macOS version, pending updates, FileVault, firewall, Gatekeeper, SIP, screen lock, administrators, installed apps, password managers, Time Machine, accounts and sign-ins, remote-access tools, login items, and sharing services.
+
+------------------------------------------------------------
+Findings
+------------------------------------------------------------
+- FileVault is off.
+- The firewall is off.
+- Java installed (Java 8 Update 421).
+- TeamViewer present.
+- Remote Login (SSH) looks on (port 22 is listening).
+- AirDrop is set to Everyone.
+- Screen lock does not look configured.
+- No Time Machine backup was evident.
+- jordan: Signed-in user is a local administrator. A standard daily account is safer.
+- jordan: Remote Desktop sign-in from another computer.
+- OldAdmin: Admin account other than the main user.
+- OldAdmin: Enabled but unused for 143 days.
+- NewUser: Created 3 days ago.
+- NewUser: 12 failed sign-ins on 2026-12-09.
+- Guest: Guest account is enabled.
+- Guest: Enabled but never used.
+
+------------------------------------------------------------
+Check log
+------------------------------------------------------------
+[ok] macOS version and hardware
+[skipped] Pending Apple updates | network is off by default
+[ok] FileVault
+[ok] Firewall and stealth mode
+[ok] Gatekeeper and SIP
+[ok] Screen lock
+[ok] Administrator accounts
+[ok] Installed applications
+[ok] Password managers
+[ok] Time Machine
+[ok] Accounts and sign-ins
+[ok] Remote-access tools
+[ok] Login items and startup agents
+[ok] Sharing services
+
+------------------------------------------------------------
+macOS version and hardware
+------------------------------------------------------------
+System version: macOS Sequoia 15.6.1 (24G80)
+Model: MacBook Pro
+Chip: Apple M3
+Memory: 16 GB
+Computer name: Hale-MacBook
+User name: jordan
+Serial number: FVFD2SAMPLE1
+------------------------------------------------------------
+Pending Apple updates
+------------------------------------------------------------
+Skipped. Network is off by default. Pass --allow-network to list Apple updates. That list does not install them.
+------------------------------------------------------------
+FileVault
+------------------------------------------------------------
+FileVault is Off.
+------------------------------------------------------------
+Firewall and stealth mode
+------------------------------------------------------------
+Global: Firewall is disabled. (State = 0)
+Stealth: Stealth mode disabled
+------------------------------------------------------------
+Gatekeeper and SIP
+------------------------------------------------------------
+Gatekeeper: assessments enabled
+SIP: System Integrity Protection status: enabled.
+------------------------------------------------------------
+Screen lock
+------------------------------------------------------------
+Screensaver idleTime seconds: 0
+askForPassword: 0
+askForPasswordDelay seconds: not set
+------------------------------------------------------------
+Administrator accounts
+------------------------------------------------------------
+GroupMembership: root jordan
+------------------------------------------------------------
+Installed applications
+------------------------------------------------------------
+  Google Chrome  131.0.6778.204
+  Java 8 Update 421  8.0.4210.10
+  Microsoft Excel  16.91
+  Proton Pass  1.37.0
+  TeamViewer  15.58.4
+  Zoom  6.2.3
+
+------------------------------------------------------------
+Password managers
+------------------------------------------------------------
+  Proton Pass
+
+------------------------------------------------------------
+Time Machine
+------------------------------------------------------------
+Destination:
+No destinations configured.
+Latest:
+No backup found.
+------------------------------------------------------------
+Accounts and sign-ins
+------------------------------------------------------------
+Each account has a verdict of Looks normal or Worth a look.
+jordan | enabled=1 | admin=1 | uid=501 | Worth a look
+  Reasons: Signed-in user is a local administrator. A standard daily account is safer; Remote Desktop sign-in from another computer
+OldAdmin | enabled=1 | admin=1 | uid=502 | Worth a look
+  Reasons: Admin account other than the main user; Enabled but unused for 143 days
+NewUser | enabled=1 | admin=0 | uid=503 | Worth a look
+  Reasons: Created 3 days ago; 12 failed sign-ins on 2026-12-09
+Quiet | enabled=1 | admin=0 | uid=504 | Looks normal
+Guest | enabled=1 | admin=0 | uid= | Worth a look
+  Reasons: Guest account is enabled; Enabled but never used
+Remote sign-in source: 203.0.113.9 OTHER-MAC
+------------------------------------------------------------
+Remote-access tools
+------------------------------------------------------------
+No watched remote-access process was running.
+TeamViewer is installed (see applications).
+------------------------------------------------------------
+Login items and startup agents
+------------------------------------------------------------
+LaunchAgents and LaunchDaemons (Apple's /System agents are not listed):
+
+/Users/jordan/Library/LaunchAgents:
+/Users/jordan/Library/LaunchAgents/com.teamviewer.teamviewer.plist
+
+Login items (sfltool dumpbtm, read only):
+TeamViewer (sample listing)
+------------------------------------------------------------
+Sharing services
+------------------------------------------------------------
+Screen Sharing: not listed as enabled.
+File Sharing: not listed as enabled.
+Remote Login: sshd is not disabled and port 22 is listening.
+Remote Management: not listed as enabled.
+Internet Sharing: Enabled = 0
+AirDrop DiscoverableMode: Everyone
+Bluetooth Sharing: no Bluetooth File Exchange process
+
+------------------------------------------------------------
+Device history
+------------------------------------------------------------
+Install date: 2024-03-02
+Computer name: Hale-MacBook
+Local host name: Hale-MacBook
+------------------------------------------------------------
+Startup item review
+------------------------------------------------------------
+com.google.GoogleUpdater | Looks normal | updater - keep
+------------------------------------------------------------
+Please confirm with the client
+------------------------------------------------------------
+[ ] Recognized  [ ] Not recognized  Account: jordan | enabled, administrator
+------------------------------------------------------------
+Crypto wallets
+------------------------------------------------------------
+No wallet file was opened or copied. Names were matched only.
+App: Exodus
+Possible wallet secret files: 1
+  /Users/jordan/Desktop/wallet.dat
+
+Folsom Cyber Shield. This report stayed on this Mac.

@@ -1,0 +1,34 @@
+============================================================
+Folsom Cyber Shield - read-only assessment
+============================================================
+Client: Hale Family Workshop
+Contact: Jordan Hale
+Contact phone or email: 916-555-0142
+Device label: PC-1
+Who uses this device: Sam Rivera
+Location: home office
+Signed authorization on file: Yes
+Client main concern: Browser popups and a slow computer
+Technician: Nick Ulrich
+Date: 2026-12-11 15:30
+User signed in: Jordan
+Elevated as: not elevated
+Elevated: No
+Folsom Cyber Shield assessment log
+A failing check is recorded here and the run continues.
+
+[ok] Operating system
+[ok] Pending Windows updates
+[ok] Installed software
+[skipped] winget | winget was not run. Network queries are off by default.
+[ok] Antivirus
+[ok] Firewall
+[ok] BitLocker
+[ok] Local administrators
+[ok] Screen lock
+[ok] Remote-access tools
+[ok] SMBv1
+[ok] Remote Desktop
+[ok] Secure Boot
+[ok] TPM
+[ok] Startup programs

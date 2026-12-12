@@ -1,0 +1,336 @@
+*** SAMPLE REPORT - FAKE DATA - NOT A REAL PC ***
+Names, serial numbers, and addresses in this file were invented.
+
+============================================================
+Folsom Cyber Shield - read-only assessment
+============================================================
+Client: Hale Family Workshop
+Contact: Jordan Hale
+Contact phone or email: 916-555-0142
+Device label: PC-1
+Who uses this device: Sam Rivera
+Location: home office
+Signed authorization on file: Yes
+Client main concern: Browser popups and a slow computer
+Technician: Nick Ulrich
+Date: 2026-12-11 15:30
+User signed in: Jordan
+Elevated as: not elevated
+Elevated: No
+
+This script is read-only. It does not change settings, install software, start or stop services, or send this report anywhere.
+Run this only with the client's signed authorization.
+Nothing in this report is sent off this PC.
+Collected: Windows version and support date, pending updates, installed programs, password managers, antivirus, firewall, BitLocker, backup, local administrators, accounts and sign-ins, device history, scheduled tasks, crypto wallets, security settings, browser extensions, screen lock, remote-access tools, SMBv1, Remote Desktop, Secure Boot, TPM, and startup programs.
+Support table date: 2026-12-11. Network queries: off (default).
+
+------------------------------------------------------------
+Findings
+------------------------------------------------------------
+- Windows 11 23H2 (Home/Pro) is past its end of updates (2025-11-11).
+- There are 2 pending Windows updates (offline list).
+- Java installed (Java 8 Update 421, 8.0.4210.10).
+- Adobe Reader or Acrobat installed (Adobe Acrobat Reader, 24.002.20857).
+- Mozilla Firefox installed (Mozilla Firefox, 133.0).
+- Microsoft 365 or Office installed (Microsoft 365 Apps for business, 16.0.18227.20162).
+- 7-Zip installed (7-Zip 24.08, 24.08).
+- TeamViewer present (installed and running, 15.58.4).
+- Defender signatures are 12 days old.
+- BitLocker off on C:.
+- No backup was evident from File History, OneDrive folder backup, or a backup program. System Restore needs admin to read.
+- Out-of-support runtimes: Visual C++ 2010, .NET 6 (2 items). Software support table copied 2026-12-11.
+- Jordan: Signed-in user is a local administrator. A standard daily account is safer.
+- Jordan: Remote Desktop sign-in from another computer.
+- Administrator: Built-in Administrator account is enabled.
+- Administrator: Admin account other than the main user.
+- Administrator: Password never expires.
+- OldAdmin: Admin account other than the main user.
+- OldAdmin: Enabled but unused for 144 days.
+- OldAdmin: Password never expires.
+- OldAdmin: Added to Administrators.
+- NewUser: Created 4 days ago.
+- NewUser: 12 failed sign-ins on 2026-12-09.
+- Guest: Guest account is enabled.
+- Guest: Enabled but never used.
+- Profile C:\Users\TEMP.HALE-OFFICE is worth a look: temporary profile.
+- This PC was set up before under another name/account; confirm with the client.
+- Scheduled tasks worth a look: 1. Details are in the task review section.
+- Possible wallet secret stored as a plain file: move to the hardware wallet / password manager or offline paper backup.
+- User Account Control is off.
+
+------------------------------------------------------------
+Check log
+------------------------------------------------------------
+[ok] Operating system
+[ok] Pending Windows updates
+[ok] Installed software
+[skipped] winget | winget was not run. Network queries are off by default.
+[ok] Antivirus
+[ok] Firewall
+[ok] BitLocker
+[ok] Local administrators
+[ok] Screen lock
+[ok] Remote-access tools
+[ok] SMBv1
+[ok] Remote Desktop
+[ok] Secure Boot
+[ok] TPM
+[ok] Startup programs
+
+------------------------------------------------------------
+Operating system
+------------------------------------------------------------
+Computer: HALE-OFFICE
+User running the script: Jordan
+Workgroup: WORKGROUP
+Registered owner: Jordan Hale
+Product: Microsoft Windows 11 Pro
+Edition id: Professional
+Display version: 23H2
+Build: 22631.6199
+BIOS serial: 5CG1234ABC
+Support: Windows 11 23H2 (Home/Pro) is past its end of updates (2025-11-11).
+
+Support lookup copied 2026-12-11 (last day of updates).
+Windows 11 Home/Pro also covers Pro Education and Pro for Workstations.
+Windows 11 Enterprise also covers Education and IoT Enterprise.
+Version  Home/Pro    Enterprise
+26H2     2028-10-10  2029-10-09
+26H1     2028-03-14  2029-03-13
+25H2     2027-10-12  2028-10-10
+24H2     2026-10-13  2027-10-12
+23H2     2025-11-11  2026-11-10
+22H2     2024-10-08  2025-10-14
+21H2     2023-10-10  2024-10-08
+Windows 10 22H2 (build 19045): 2025-10-14 for regular support.
+Windows 10 older than 22H2 is past regular support.
+LTSC/LTSB is not dated by this table. Update this table before relying on it.
+
+Network adapters (read so addresses can be removed from a redacted copy):
+  Realtek USB GbE  MAC 3C-22-FB-1A-09-44  IP 192.168.1.42
+
+------------------------------------------------------------
+Pending Windows updates
+------------------------------------------------------------
+Mode: offline
+Count: 2
+Offline search only. Sample data, not a live PC.
+  - Sample cumulative update for Windows 11 Version 23H2 [KB1000001]
+  - Sample security intelligence update
+
+------------------------------------------------------------
+Installed software
+------------------------------------------------------------
+Flagged products:
+  Java installed: Java 8 Update 421 8.0.4210.10
+  Adobe Reader or Acrobat installed: Adobe Acrobat Reader 24.002.20857
+  Google Chrome installed: Google Chrome 131.0.6778.204
+  Microsoft Edge installed: Microsoft Edge 131.0.2903.112
+  Mozilla Firefox installed: Mozilla Firefox 133.0
+  Microsoft 365 or Office installed: Microsoft 365 Apps for business 16.0.18227.20162
+  Zoom installed: Zoom 6.2.3
+  7-Zip installed: 7-Zip 24.08 24.08
+  TeamViewer present: 15.58.4
+Out of support (table copied 2026-12-11):
+  Visual C++ 2010
+    Microsoft Visual C++ 2010 x64 Redistributable
+  .NET 6 ended 2024-11-12
+    Microsoft Windows Desktop Runtime - 6.0.36
+Applications:
+  Java 8 Update 421  8.0.4210.10  Oracle
+  Adobe Acrobat Reader  24.002.20857  Adobe
+  Google Chrome  131.0.6778.204  Google
+  Mozilla Firefox  133.0  Mozilla
+  Microsoft 365 Apps for business  16.0.18227.20162  Microsoft
+  Zoom  6.2.3  Zoom
+  7-Zip 24.08  24.08  Igor Pavlov
+  TeamViewer  15.58.4  TeamViewer
+  JavaScript Extension Sample  1.0.0  Sample
+  Proton Pass  1.37.0  Proton
+  Microsoft Visual C++ 2010 x64 Redistributable  10.0.40219  Microsoft
+  Microsoft Visual C++ 2015-2022 Redistributable  14.40.33810  Microsoft
+  Microsoft Windows Desktop Runtime - 6.0.36  6.0.36  Microsoft
+winget: skipped winget was not run. Network queries are off by default.
+
+------------------------------------------------------------
+Antivirus
+------------------------------------------------------------
+Real-time protection: True
+Signature age (days): 12
+Signatures updated: 2026-11-29
+Security Center products:
+  Windows Defender
+
+------------------------------------------------------------
+Firewall
+------------------------------------------------------------
+Domain: enabled=True defaultInbound=Block
+Private: enabled=True defaultInbound=Block
+Public: enabled=True defaultInbound=Block
+Source: registry
+
+------------------------------------------------------------
+BitLocker
+------------------------------------------------------------
+C: protection=Off status=FullyDecrypted
+
+------------------------------------------------------------
+Local administrators
+------------------------------------------------------------
+  HALE-OFFICE\Jordan (User) enabled=True rid=1001
+  HALE-OFFICE\Administrator (User) enabled=True rid=500
+
+------------------------------------------------------------
+Screen lock
+------------------------------------------------------------
+Screensaver active: True
+Screensaver timeout seconds: 600
+Screensaver requires password: False
+InactivityTimeoutSecs: 
+Display off AC minutes: 10
+Display off DC minutes: 5
+Power scheme: Balanced
+Screen lock: configured. An inactivity limit, a password-protected screensaver, or the Windows lock-on-wake default plus a display timeout counts as configured.
+
+------------------------------------------------------------
+Remote-access tools
+------------------------------------------------------------
+TeamViewer installed=True running=True
+
+------------------------------------------------------------
+SMBv1
+------------------------------------------------------------
+Enabled: False
+  LanmanServer SMB1 registry value is not set.
+  The mrxsmb10 service is not installed.
+Sample data.
+
+------------------------------------------------------------
+Remote Desktop
+------------------------------------------------------------
+Enabled: False
+Network Level Authentication required: True
+
+------------------------------------------------------------
+Secure Boot
+------------------------------------------------------------
+Enabled: True
+
+------------------------------------------------------------
+TPM
+------------------------------------------------------------
+Present: True
+Ready: True
+Enabled: True
+
+------------------------------------------------------------
+Startup programs
+------------------------------------------------------------
+Run keys (listed only):
+  HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run | OneDrive | C:\Users\Jordan\AppData\Local\Microsoft\OneDrive\OneDrive.exe
+  HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run | TeamViewer | C:\Users\Jordan\AppData\Roaming\TeamViewer\TeamViewer.exe
+Startup folder (listed only, shortcuts are not saved):
+  TeamViewer.lnk | C:\Users\Jordan\AppData\Roaming\TeamViewer\TeamViewer.exe
+Scheduled tasks that run at sign-in (listed only, Microsoft\Windows tasks skipped):
+  Sample Vendor Updater | C:\Program Files\Sample Vendor\updater.exe
+
+------------------------------------------------------------
+Password managers
+------------------------------------------------------------
+Proton Pass 1.37.0
+
+------------------------------------------------------------
+Backup
+------------------------------------------------------------
+File History: off
+OneDrive folder backup: off
+Windows Backup: not found
+System Restore: needs admin
+
+------------------------------------------------------------
+Accounts and sign-ins
+------------------------------------------------------------
+Each account has a verdict of Looks normal or Worth a look.
+Sign-in history (last 30 days):
+  Jordan: 4 successful, first 2026-12-01T09:00:00, last 2026-12-11T09:00:00, types 2, 10
+    type 10 from 203.0.113.9 OTHER-PC (1)
+  NewUser: 12 failed
+    12 on 2026-12-09 from 198.51.100.20 OTHER-PC
+  2026-12-08T09:05:00 OldAdmin added to Administrators (4732)
+Jordan | enabled=True | admin=True | rid=1001 | Worth a look
+  Reasons: Signed-in user is a local administrator. A standard daily account is safer; Remote Desktop sign-in from another computer
+Administrator | enabled=True | admin=True | rid=500 | Worth a look
+  Reasons: Built-in Administrator account is enabled; Admin account other than the main user; Password never expires
+OldAdmin | enabled=True | admin=True | rid=1002 | Worth a look
+  Reasons: Admin account other than the main user; Enabled but unused for 144 days; Password never expires; Added to Administrators
+NewUser | enabled=True | admin=False | rid=1003 | Worth a look
+  Reasons: Created 4 days ago; 12 failed sign-ins on 2026-12-09
+Quiet | enabled=True | admin=False | rid=1004 | Looks normal
+Guest | enabled=True | admin=False | rid=501 | Worth a look
+  Reasons: Guest account is enabled; Enabled but never used
+User profiles:
+  C:\Users\Jordan temporary=False orphan=False
+  C:\Users\TEMP.HALE-OFFICE temporary=True orphan=True
+
+------------------------------------------------------------
+Device history
+------------------------------------------------------------
+Original install: 2024-02-01T00:00:00
+Earlier install or upgrade dates:
+  2023-11-02
+Earlier computer names:
+  DESKTOP-RGNHQSD (scheduled task)
+Earlier user names:
+  Darrin DeYoung (scheduled task)
+
+------------------------------------------------------------
+Scheduled task review
+------------------------------------------------------------
+GoogleUpdateTaskMachine | Looks normal | updater - keep
+  Run as: Jordan  Last run: 2026-12-11T09:00:00  Result: 0x0 success
+A1B2C3D4-E5F6-7890-ABCD-EF1234567890 | Worth a look
+  Reasons: Task name is only a GUID or random; Target program is missing; Task is for an account that is not on this PC
+  Run as: DESKTOP-RGNHQSD\Darrin DeYoung  Last run: 2025-04-26T08:00:00  Result: 0x0 success
+
+------------------------------------------------------------
+Please confirm with the client
+------------------------------------------------------------
+[ ] Recognized  [ ] Not recognized  Account: Jordan | enabled, administrator
+[ ] Recognized  [ ] Not recognized  Account: Administrator | enabled, administrator
+[ ] Recognized  [ ] Not recognized  Account: OldAdmin | enabled, administrator
+[ ] Recognized  [ ] Not recognized  Account: NewUser | enabled, standard
+[ ] Recognized  [ ] Not recognized  Account: Quiet | enabled, standard
+[ ] Recognized  [ ] Not recognized  Account: Guest | enabled, standard
+[ ] Recognized  [ ] Not recognized  Earlier computer: DESKTOP-RGNHQSD | scheduled task
+[ ] Recognized  [ ] Not recognized  Earlier user: Darrin DeYoung | scheduled task
+[ ] Recognized  [ ] Not recognized  Task: A1B2C3D4-E5F6-7890-ABCD-EF1234567890 | Task name is only a GUID or random; Target program is missing; Task is for an account that is not on this PC
+
+------------------------------------------------------------
+Crypto wallets
+------------------------------------------------------------
+No wallet file was opened or copied. Names were matched only.
+Clipboard-swap risk is covered by the scheduled task review and the startup review, which flag clipboard-related or random names running from AppData.
+App: Exodus 25.1.0
+Extension: MetaMask 12.0.0 (Chrome)
+Possible wallet secret files: 1
+  C:\Users\Jordan\Desktop\wallet.dat (wallet file)
+
+------------------------------------------------------------
+Security settings
+------------------------------------------------------------
+User Account Control | Worth a look | off | User Account Control is off.
+Defender tamper protection | Good | on | Tamper protection is on.
+
+------------------------------------------------------------
+Browser extensions
+------------------------------------------------------------
+Chrome MetaMask | Low wallet
+
+------------------------------------------------------------
+Malware scan
+------------------------------------------------------------
+Malware scan was not requested. Pass -MalwareScan to run Loki-RS from the USB Tools folder.
+The scanner is not downloaded by this script. Nothing is quarantined or deleted.
+
+Folsom Cyber Shield. This report stayed on this PC.
+Support tables were copied on 2026-12-11 and need a periodic update.

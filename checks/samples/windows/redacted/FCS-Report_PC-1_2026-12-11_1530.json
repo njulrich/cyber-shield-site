@@ -1,0 +1,879 @@
+{
+  "schema": "folsom-cyber-shield.assessment.v1",
+  "product": "Folsom Cyber Shield",
+  "readOnly": true,
+  "platform": "windows",
+  "redacted": true,
+  "sample": true,
+  "deviceLabel": "PC-1",
+  "header": {
+    "deviceLabel": "PC-1",
+    "generated": "2026-12-11 15:30",
+    "signedInUser": "Jordan",
+    "elevatedAs": "not elevated",
+    "elevated": false
+  },
+  "saveNote": "",
+  "supportTableAsOf": "2026-12-11",
+  "findings": [
+    "Windows 11 23H2 (Home/Pro) is past its end of updates (2025-11-11).",
+    "There are 2 pending Windows updates (offline list).",
+    "Java installed (Java 8 Update 421, 8.0.4210.10).",
+    "Adobe Reader or Acrobat installed (Adobe Acrobat Reader, 24.002.20857).",
+    "Mozilla Firefox installed (Mozilla Firefox, 133.0).",
+    "Microsoft 365 or Office installed (Microsoft 365 Apps for business, 16.0.18227.20162).",
+    "7-Zip installed (7-Zip 24.08, 24.08).",
+    "TeamViewer present (installed and running, 15.58.4).",
+    "Defender signatures are 12 days old.",
+    "BitLocker off on C:.",
+    "No backup was evident from File History, OneDrive folder backup, or a backup program. System Restore needs admin to read.",
+    "Out-of-support runtimes: Visual C++ 2010, .NET 6 (2 items). Software support table copied 2026-12-11.",
+    "Jordan: Signed-in user is a local administrator. A standard daily account is safer.",
+    "Jordan: Remote Desktop sign-in from another computer.",
+    "Administrator: Built-in Administrator account is enabled.",
+    "Administrator: Admin account other than the main user.",
+    "Administrator: Password never expires.",
+    "OldAdmin: Admin account other than the main user.",
+    "OldAdmin: Enabled but unused for 144 days.",
+    "OldAdmin: Password never expires.",
+    "OldAdmin: Added to Administrators.",
+    "NewUser: Created 4 days ago.",
+    "NewUser: 12 failed sign-ins on 2026-12-09.",
+    "Guest: Guest account is enabled.",
+    "Guest: Enabled but never used.",
+    "Profile C:\\Users\\USER3 is worth a look: temporary profile.",
+    "This PC was set up before under another name/account; confirm with the client.",
+    "Scheduled tasks worth a look: 1. Details are in the task review section.",
+    "Possible wallet secret stored as a plain file: move to the hardware wallet / password manager or offline paper backup.",
+    "User Account Control is off."
+  ],
+  "log": [
+    {
+      "Name": "Operating system",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Pending Windows updates",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Installed software",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "winget",
+      "Status": "skipped",
+      "Message": "winget was not run. Network queries are off by default."
+    },
+    {
+      "Name": "Antivirus",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Firewall",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "BitLocker",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Local administrators",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Screen lock",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Remote-access tools",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "SMBv1",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Remote Desktop",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Secure Boot",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "TPM",
+      "Status": "ok",
+      "Message": ""
+    },
+    {
+      "Name": "Startup programs",
+      "Status": "ok",
+      "Message": ""
+    }
+  ],
+  "os": {
+    "ComputerName": "PC1",
+    "UserName": "Jordan",
+    "Domain": "WORKGROUP",
+    "PartOfDomain": false,
+    "RegisteredOwner": "USER1",
+    "Caption": "Microsoft Windows 11 Pro",
+    "EditionId": "Professional",
+    "DisplayVersion": "23H2",
+    "Build": "22631.6199",
+    "BiosSerial": "SERIAL1",
+    "BoardSerial": "",
+    "Status": "Ended",
+    "Summary": "Windows 11 23H2 (Home/Pro) is past its end of updates (2025-11-11).",
+    "EndDate": "2025-11-11",
+    "Adapters": [
+      {
+        "Description": "Realtek USB GbE",
+        "Mac": "MAC1",
+        "IPs": [
+          "IP1"
+        ]
+      }
+    ]
+  },
+  "updates": {
+    "Mode": "offline",
+    "Count": 2,
+    "Note": "Offline search only. Sample data, not a live PC.",
+    "Updates": [
+      {
+        "Title": "Sample cumulative update for Windows 11 Version 23H2",
+        "KB": "KB1000001",
+        "Severity": "Important"
+      },
+      {
+        "Title": "Sample security intelligence update",
+        "KB": "",
+        "Severity": ""
+      }
+    ]
+  },
+  "software": {
+    "Products": [
+      {
+        "Name": "Java 8 Update 421",
+        "Version": "8.0.4210.10",
+        "Publisher": "Oracle",
+        "InstallDate": "2024-06-02",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Adobe Acrobat Reader",
+        "Version": "24.002.20857",
+        "Publisher": "Adobe",
+        "InstallDate": "2024-08-11",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Google Chrome",
+        "Version": "131.0.6778.204",
+        "Publisher": "Google",
+        "InstallDate": "2026-11-02",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Microsoft Edge",
+        "Version": "131.0.2903.112",
+        "Publisher": "Microsoft",
+        "InstallDate": "2026-11-02",
+        "SystemComponent": true
+      },
+      {
+        "Name": "Mozilla Firefox",
+        "Version": "133.0",
+        "Publisher": "Mozilla",
+        "InstallDate": "2026-10-01",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Microsoft 365 Apps for business",
+        "Version": "16.0.18227.20162",
+        "Publisher": "Microsoft",
+        "InstallDate": "2025-03-14",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Zoom",
+        "Version": "6.2.3",
+        "Publisher": "Zoom",
+        "InstallDate": "2026-09-18",
+        "SystemComponent": false
+      },
+      {
+        "Name": "7-Zip 24.08",
+        "Version": "24.08",
+        "Publisher": "Igor Pavlov",
+        "InstallDate": "2024-11-20",
+        "SystemComponent": false
+      },
+      {
+        "Name": "TeamViewer",
+        "Version": "15.58.4",
+        "Publisher": "TeamViewer",
+        "InstallDate": "2023-02-09",
+        "SystemComponent": false
+      },
+      {
+        "Name": "JavaScript Extension Sample",
+        "Version": "1.0.0",
+        "Publisher": "Sample",
+        "InstallDate": "2024-01-01",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Proton Pass",
+        "Version": "1.37.0",
+        "Publisher": "Proton",
+        "InstallDate": "2026-11-02",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Microsoft Visual C++ 2010 x64 Redistributable",
+        "Version": "10.0.40219",
+        "Publisher": "Microsoft",
+        "InstallDate": "2016-04-01",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Microsoft Visual C++ 2015-2022 Redistributable",
+        "Version": "14.40.33810",
+        "Publisher": "Microsoft",
+        "InstallDate": "2026-01-04",
+        "SystemComponent": false
+      },
+      {
+        "Name": "Microsoft Windows Desktop Runtime - 6.0.36",
+        "Version": "6.0.36",
+        "Publisher": "Microsoft",
+        "InstallDate": "2024-10-01",
+        "SystemComponent": false
+      }
+    ],
+    "Winget": {
+      "CheckStatus": "skipped",
+      "CheckMessage": "winget was not run. Network queries are off by default.",
+      "Packages": []
+    }
+  },
+  "softwareFlags": {
+    "Notable": [
+      {
+        "Key": "Java",
+        "Label": "Java installed",
+        "Name": "Java 8 Update 421",
+        "Version": "8.0.4210.10"
+      },
+      {
+        "Key": "Adobe",
+        "Label": "Adobe Reader or Acrobat installed",
+        "Name": "Adobe Acrobat Reader",
+        "Version": "24.002.20857"
+      },
+      {
+        "Key": "Chrome",
+        "Label": "Google Chrome installed",
+        "Name": "Google Chrome",
+        "Version": "131.0.6778.204"
+      },
+      {
+        "Key": "Edge",
+        "Label": "Microsoft Edge installed",
+        "Name": "Microsoft Edge",
+        "Version": "131.0.2903.112"
+      },
+      {
+        "Key": "Firefox",
+        "Label": "Mozilla Firefox installed",
+        "Name": "Mozilla Firefox",
+        "Version": "133.0"
+      },
+      {
+        "Key": "Office",
+        "Label": "Microsoft 365 or Office installed",
+        "Name": "Microsoft 365 Apps for business",
+        "Version": "16.0.18227.20162"
+      },
+      {
+        "Key": "Zoom",
+        "Label": "Zoom installed",
+        "Name": "Zoom",
+        "Version": "6.2.3"
+      },
+      {
+        "Key": "SevenZip",
+        "Label": "7-Zip installed",
+        "Name": "7-Zip 24.08",
+        "Version": "24.08"
+      }
+    ],
+    "Remote": [
+      {
+        "Key": "TeamViewer",
+        "Name": "TeamViewer",
+        "Version": "15.58.4"
+      }
+    ]
+  },
+  "antivirus": {
+    "RealTimeProtection": true,
+    "SignatureAgeDays": 12,
+    "SignatureLastUpdated": "2026-11-29",
+    "Products": [
+      "Windows Defender"
+    ]
+  },
+  "firewall": {
+    "Source": "registry",
+    "Profiles": [
+      {
+        "Name": "Domain",
+        "Enabled": true,
+        "DefaultInbound": "Block"
+      },
+      {
+        "Name": "Private",
+        "Enabled": true,
+        "DefaultInbound": "Block"
+      },
+      {
+        "Name": "Public",
+        "Enabled": true,
+        "DefaultInbound": "Block"
+      }
+    ]
+  },
+  "bitlocker": {
+    "Volumes": [
+      {
+        "Mount": "C:",
+        "Protection": "Off",
+        "VolumeStatus": "FullyDecrypted"
+      }
+    ]
+  },
+  "administrators": {
+    "Members": [
+      {
+        "Name": "PC1\\Jordan",
+        "Class": "User",
+        "Enabled": true,
+        "Rid": 1001
+      },
+      {
+        "Name": "PC1\\Administrator",
+        "Class": "User",
+        "Enabled": true,
+        "Rid": 500
+      }
+    ]
+  },
+  "screenLock": {
+    "ScreenSaveActive": true,
+    "TimeoutSeconds": 600,
+    "EffectiveTimeoutSeconds": 600,
+    "SaverSecure": false,
+    "InactivityTimeoutSeconds": null,
+    "AcDisplayOffMinutes": 10,
+    "DcDisplayOffMinutes": 5,
+    "ActiveScheme": "Balanced"
+  },
+  "remoteTools": [
+    {
+      "Key": "TeamViewer",
+      "Name": "TeamViewer",
+      "Version": "15.58.4",
+      "Installed": true,
+      "Running": true
+    }
+  ],
+  "smb1": {
+    "Enabled": false,
+    "Evidence": [
+      "LanmanServer SMB1 registry value is not set.",
+      "The mrxsmb10 service is not installed."
+    ],
+    "Note": "Sample data."
+  },
+  "rdp": {
+    "Enabled": false,
+    "Nla": true
+  },
+  "secureBoot": {
+    "Enabled": true
+  },
+  "tpm": {
+    "Present": true,
+    "Ready": true,
+    "Enabled": true,
+    "Activated": true
+  },
+  "startup": {
+    "RunKeys": [
+      {
+        "Location": "HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "Name": "OneDrive",
+        "Command": "C:\\Users\\Jordan\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe"
+      },
+      {
+        "Location": "HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "Name": "TeamViewer",
+        "Command": "C:\\Users\\Jordan\\AppData\\Roaming\\TeamViewer\\TeamViewer.exe"
+      }
+    ],
+    "StartupFolder": [
+      {
+        "Name": "TeamViewer.lnk",
+        "Target": "C:\\Users\\Jordan\\AppData\\Roaming\\TeamViewer\\TeamViewer.exe"
+      }
+    ],
+    "LogonTasks": [
+      {
+        "Name": "Sample Vendor Updater",
+        "Command": "C:\\Program Files\\Sample Vendor\\updater.exe"
+      }
+    ]
+  },
+  "passwordManagers": {
+    "Found": [
+      {
+        "Name": "Proton Pass",
+        "Version": "1.37.0",
+        "Source": "installed program"
+      }
+    ]
+  },
+  "backup": {
+    "FileHistory": "off",
+    "OneDriveKfm": "off",
+    "WindowsBackup": "not found",
+    "SystemRestore": {
+      "CheckStatus": "needs admin",
+      "Count": null,
+      "Latest": null
+    },
+    "ThirdParty": []
+  },
+  "softwareSupportAsOf": "2026-12-11",
+  "accounts": {
+    "SignInNote": "",
+    "Accounts": [
+      {
+        "name": "Jordan",
+        "enabled": true,
+        "admin": true,
+        "sid": "S-1-5-21-1-2-3-1001",
+        "rid": 1001,
+        "created": null,
+        "lastLogon": "2026-12-12T01:09:00",
+        "passwordLastSet": "2024-01-01T00:00:00",
+        "passwordNeverExpires": true,
+        "passwordExpires": null,
+        "passwordRequired": true,
+        "accountKind": "local",
+        "builtInAdministrator": false,
+        "guest": false,
+        "reasons": [
+          "Signed-in user is a local administrator. A standard daily account is safer",
+          "Remote Desktop sign-in from another computer"
+        ],
+        "verdict": "Worth a look"
+      },
+      {
+        "name": "Administrator",
+        "enabled": true,
+        "admin": true,
+        "sid": "S-1-5-21-1-2-3-500",
+        "rid": 500,
+        "created": null,
+        "lastLogon": "2026-12-01T09:00:00",
+        "passwordLastSet": "2020-01-01T00:00:00",
+        "passwordNeverExpires": true,
+        "passwordExpires": null,
+        "passwordRequired": true,
+        "accountKind": "local",
+        "builtInAdministrator": true,
+        "guest": false,
+        "reasons": [
+          "Built-in Administrator account is enabled",
+          "Admin account other than the main user",
+          "Password never expires"
+        ],
+        "verdict": "Worth a look"
+      },
+      {
+        "name": "OldAdmin",
+        "enabled": true,
+        "admin": true,
+        "sid": "S-1-5-21-1-2-3-1002",
+        "rid": 1002,
+        "created": null,
+        "lastLogon": "2026-07-21T09:00:00",
+        "passwordLastSet": "2021-01-01T00:00:00",
+        "passwordNeverExpires": true,
+        "passwordExpires": null,
+        "passwordRequired": true,
+        "accountKind": "local",
+        "builtInAdministrator": false,
+        "guest": false,
+        "reasons": [
+          "Admin account other than the main user",
+          "Enabled but unused for 144 days",
+          "Password never expires",
+          "Added to Administrators"
+        ],
+        "verdict": "Worth a look"
+      },
+      {
+        "name": "NewUser",
+        "enabled": true,
+        "admin": false,
+        "sid": "S-1-5-21-1-2-3-1003",
+        "rid": 1003,
+        "created": "2026-12-08T09:00:00",
+        "lastLogon": "2026-12-10T09:00:00",
+        "passwordLastSet": "2026-12-08T09:00:00",
+        "passwordNeverExpires": false,
+        "passwordExpires": "2027-03-08T09:00:00",
+        "passwordRequired": true,
+        "accountKind": "local",
+        "builtInAdministrator": false,
+        "guest": false,
+        "reasons": [
+          "Created 4 days ago",
+          "12 failed sign-ins on 2026-12-09"
+        ],
+        "verdict": "Worth a look"
+      },
+      {
+        "name": "Quiet",
+        "enabled": true,
+        "admin": false,
+        "sid": "S-1-5-21-1-2-3-1004",
+        "rid": 1004,
+        "created": null,
+        "lastLogon": "2026-12-11T08:00:00",
+        "passwordLastSet": "2026-06-01T00:00:00",
+        "passwordNeverExpires": false,
+        "passwordExpires": "2026-12-30T00:00:00",
+        "passwordRequired": true,
+        "accountKind": "local",
+        "builtInAdministrator": false,
+        "guest": false,
+        "verdict": "Looks normal",
+        "reasons": []
+      },
+      {
+        "name": "Guest",
+        "enabled": true,
+        "admin": false,
+        "sid": "S-1-5-21-1-2-3-501",
+        "rid": 501,
+        "created": null,
+        "lastLogon": null,
+        "passwordLastSet": null,
+        "passwordNeverExpires": false,
+        "passwordExpires": null,
+        "passwordRequired": true,
+        "accountKind": "local",
+        "builtInAdministrator": false,
+        "guest": true,
+        "reasons": [
+          "Guest account is enabled",
+          "Enabled but never used"
+        ],
+        "verdict": "Worth a look"
+      }
+    ],
+    "Profiles": [
+      {
+        "path": "C:\\Users\\Jordan",
+        "sid": "S-1-5-21-1-2-3-1001",
+        "lastUseTime": "2026-12-11T09:00:00",
+        "special": false,
+        "loaded": true,
+        "accountName": "Jordan",
+        "orphan": false,
+        "temporary": false
+      },
+      {
+        "path": "C:\\Users\\USER3",
+        "sid": "S-1-5-21-9-9-9-9999",
+        "lastUseTime": "2026-12-09T01:00:00",
+        "special": false,
+        "loaded": false,
+        "accountName": null,
+        "orphan": true,
+        "temporary": true
+      }
+    ],
+    "SignIns": {
+      "readable": true,
+      "windowDays": 30,
+      "successful": [
+        {
+          "account": "Jordan",
+          "count": 4,
+          "first": "2026-12-01T09:00:00",
+          "last": "2026-12-11T09:00:00",
+          "logonTypes": [
+            2,
+            10
+          ],
+          "sources": [
+            {
+              "logonType": 10,
+              "ip": "IP2",
+              "workstation": "WORKSTATION1",
+              "count": 1
+            }
+          ]
+        }
+      ],
+      "failed": [
+        {
+          "account": "NewUser",
+          "count": 12,
+          "sources": [
+            {
+              "ip": "IP3",
+              "workstation": "WORKSTATION1",
+              "count": 12,
+              "day": "2026-12-09"
+            }
+          ]
+        }
+      ],
+      "changes": [
+        {
+          "eventId": 4732,
+          "time": "2026-12-08T09:05:00",
+          "account": "OldAdmin",
+          "detail": "added to Administrators"
+        }
+      ]
+    }
+  },
+  "deviceHistory": {
+    "installDate": "2024-02-01T00:00:00",
+    "earlierInstallDates": [
+      "2023-11-02"
+    ],
+    "earlierComputers": [
+      {
+        "name": "DESKTOP-RGNHQSD",
+        "source": "scheduled task"
+      }
+    ],
+    "earlierUsers": [
+      {
+        "name": "Darrin DeYoung",
+        "source": "scheduled task"
+      }
+    ],
+    "currentComputer": "PC1"
+  },
+  "scheduledTasks": {
+    "Tasks": [
+      {
+        "name": "GoogleUpdateTaskMachine",
+        "path": "\\",
+        "state": "Ready",
+        "author": "Google LLC",
+        "runAs": "Jordan",
+        "sid": "S-1-5-21-1-2-3-1001",
+        "actions": [
+          {
+            "exe": "C:\\Program Files\\Google\\Update\\GoogleUpdate.exe",
+            "arguments": "",
+            "exists": true,
+            "signatureStatus": "Valid",
+            "signer": "CN=Google LLC"
+          }
+        ],
+        "triggers": [
+          "daily"
+        ],
+        "lastRun": "2026-12-11T09:00:00",
+        "lastResult": 0,
+        "verdict": "Looks normal",
+        "reasons": [],
+        "label": "updater - keep"
+      },
+      {
+        "name": "A1B2C3D4-E5F6-7890-ABCD-EF1234567890",
+        "path": "\\",
+        "state": "Ready",
+        "author": "DESKTOP-RGNHQSD\\Darrin DeYoung",
+        "runAs": "DESKTOP-RGNHQSD\\Darrin DeYoung",
+        "sid": "S-1-5-21-9-9-9-1002",
+        "actions": [
+          {
+            "exe": "C:\\Users\\USER4 DeYoung\\AppData\\Roaming\\clipper.exe",
+            "arguments": "",
+            "exists": false,
+            "signatureStatus": "",
+            "signer": ""
+          }
+        ],
+        "triggers": [
+          "At log on of DESKTOP-RGNHQSD\\USER4 DeYoung"
+        ],
+        "lastRun": "2025-04-26T08:00:00",
+        "lastResult": 0,
+        "verdict": "Worth a look",
+        "reasons": [
+          "Task name is only a GUID or random",
+          "Target program is missing",
+          "Task is for an account that is not on this PC"
+        ],
+        "label": ""
+      }
+    ]
+  },
+  "confirmations": [
+    {
+      "type": "account",
+      "name": "Jordan",
+      "detail": "enabled, administrator"
+    },
+    {
+      "type": "account",
+      "name": "Administrator",
+      "detail": "enabled, administrator"
+    },
+    {
+      "type": "account",
+      "name": "OldAdmin",
+      "detail": "enabled, administrator"
+    },
+    {
+      "type": "account",
+      "name": "NewUser",
+      "detail": "enabled, standard"
+    },
+    {
+      "type": "account",
+      "name": "Quiet",
+      "detail": "enabled, standard"
+    },
+    {
+      "type": "account",
+      "name": "Guest",
+      "detail": "enabled, standard"
+    },
+    {
+      "type": "earlierComputer",
+      "name": "DESKTOP-RGNHQSD",
+      "detail": "scheduled task"
+    },
+    {
+      "type": "earlierUser",
+      "name": "USER4 DeYoung",
+      "detail": "scheduled task"
+    },
+    {
+      "type": "task",
+      "name": "A1B2C3D4-E5F6-7890-ABCD-EF1234567890",
+      "detail": "Task name is only a GUID or random; Target program is missing; Task is for an account that is not on this PC"
+    }
+  ],
+  "cryptoWallets": {
+    "apps": [
+      {
+        "name": "Exodus",
+        "version": "25.1.0",
+        "source": "installed program"
+      }
+    ],
+    "extensions": [
+      {
+        "browser": "Chrome",
+        "profile": "Default",
+        "id": "nkbihfbeogaeaoehlefnkodbefgpgknn",
+        "name": "MetaMask",
+        "version": "12.0.0"
+      }
+    ],
+    "secretFiles": [
+      {
+        "path": "WALLETFILE1",
+        "name": "WALLETFILE1",
+        "kind": "wallet file"
+      }
+    ],
+    "secretFileCount": 1,
+    "filesOpened": false,
+    "clipboardNote": "Clipboard-swap risk is covered by the scheduled task review and the startup review, which flag clipboard-related or random names running from AppData.",
+    "clipboardFlags": [],
+    "namesHidden": true
+  },
+  "hardening": {
+    "items": [
+      {
+        "id": "uac",
+        "name": "User Account Control",
+        "value": "off",
+        "expected": "on",
+        "status": "Worth a look",
+        "why": "User Account Control is off."
+      },
+      {
+        "id": "defender-tamper",
+        "name": "Defender tamper protection",
+        "value": "on",
+        "expected": "on",
+        "status": "Good",
+        "why": "Tamper protection is on."
+      }
+    ]
+  },
+  "browserExtensions": {
+    "extensions": [
+      {
+        "browser": "Chrome",
+        "profile": "Default",
+        "id": "nkbihfbeogaeaoehlefnkodbefgpgknn",
+        "name": "MetaMask",
+        "version": "12.0.0",
+        "enabled": true,
+        "fromStore": true,
+        "installType": "normal",
+        "permissions": [
+          "storage"
+        ],
+        "hostPermissions": [],
+        "risk": "Low",
+        "reasons": [],
+        "walletExtension": true
+      }
+    ]
+  },
+  "malwareScan": {
+    "ran": false,
+    "tool": null,
+    "toolVersion": null,
+    "rulesVersion": null,
+    "scannedPaths": [],
+    "durationSec": null,
+    "hits": [],
+    "error": ""
+  }
+}

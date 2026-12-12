@@ -1,0 +1,34 @@
+*** SAMPLE REPORT - FAKE DATA - NOT A REAL MAC ***
+Names, serial numbers, and addresses in this file were invented.
+============================================================
+Folsom Cyber Shield - read-only assessment
+============================================================
+Client: Hale Family Workshop
+Contact: Jordan Hale
+Contact phone or email: 916-555-0148
+Device label: Mac-1
+Who uses this device: Sam Rivera
+Location: home office
+Signed authorization on file: Yes
+Client main concern: Browser popups and a slow computer
+Technician: Nick Ulrich
+Date: 2026-12-11 15:30
+
+Folsom Cyber Shield assessment log
+A failing check is recorded here and the run continues.
+
+[ok] macOS version and hardware
+[skipped] Pending Apple updates | network is off by default
+[ok] FileVault
+[ok] Firewall and stealth mode
+[ok] Gatekeeper and SIP
+[ok] Screen lock
+[ok] Administrator accounts
+[ok] Installed applications
+[ok] Password managers
+[ok] Time Machine
+[ok] Accounts and sign-ins
+[ok] Remote-access tools
+[ok] Login items and startup agents
+[ok] Sharing services
+
