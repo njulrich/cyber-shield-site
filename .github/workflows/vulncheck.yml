@@ -26,6 +26,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Install PowerShell
+        run: |
+          set -euo pipefail
+          if ! command -v pwsh >/dev/null 2>&1; then
+            curl -sSL -o /tmp/pwsh.tar.gz https://github.com/PowerShell/PowerShell/releases/download/v7.5.4/powershell-7.5.4-linux-x64.tar.gz
+            sudo mkdir -p /opt/pwsh
+            sudo tar -xzf /tmp/pwsh.tar.gz -C /opt/pwsh
+            sudo chmod +x /opt/pwsh/pwsh
+            sudo ln -sfn /opt/pwsh/pwsh /usr/local/bin/pwsh
+          fi
+          pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
       - name: Test
         run: dotnet test checks/vulncheck/FolsomCyberShield.VulnCheck.sln -c Release
 

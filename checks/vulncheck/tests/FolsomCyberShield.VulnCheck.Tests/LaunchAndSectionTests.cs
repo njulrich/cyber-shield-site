@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace FolsomCyberShield.VulnCheck.Tests;
 
 public class LaunchTests
@@ -45,6 +47,89 @@ public class LaunchTests
         Assert.True(ok.Ok);
         Assert.Equal("PC-1", ok.Answers!.DeviceLabel);
         Assert.Contains(hints, hint => hint.Contains("Device label", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Generated_arguments_bind_through_pwsh_file_including_a_path_with_spaces()
+    {
+        var pwsh = ResolvePwsh();
+        Assert.False(string.IsNullOrEmpty(pwsh));
+        var source = Path.Combine(RepoPaths.Root(), "checks", "windows", "Invoke-FCSAssessment.ps1");
+        var folder = Path.Combine(Path.GetTempPath(), "Folsom Cyber Shield");
+        Directory.CreateDirectory(folder);
+        var script = Path.Combine(folder, "Invoke-FCSAssessment.ps1");
+        File.Copy(source, script, overwrite: true);
+        var args = ScriptPlans.WindowsArguments(script, SampleAnswers(), redact: false, noElevate: false, reportRoot: folder).ToList();
+        Assert.DoesNotContain(args, arg => arg.Contains("NoNetwork", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(args, arg => arg.Contains(":$", StringComparison.Ordinal));
+        Assert.Equal("Y", args[args.IndexOf("-Authorized") + 1]);
+        Assert.Equal(folder, args[args.IndexOf("-ReportRoot") + 1]);
+        args.Add("-ParameterCheck");
+
+        var start = new ProcessStartInfo
+        {
+            FileName = pwsh,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        foreach (var arg in args)
+        {
+            start.ArgumentList.Add(arg);
+        }
+        using var process = Process.Start(start);
+        Assert.NotNull(process);
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        var combined = stdout + stderr;
+        Assert.Equal(0, process.ExitCode);
+        Assert.Contains("PARAMCHECK NoNetwork=true", combined);
+        Assert.Contains("PARAMCHECK ReportRoot=" + folder, combined);
+        Assert.Contains("PARAMCHECK ClientName=Hale Family Workshop", combined);
+        Assert.DoesNotContain("ParameterArgumentTransformationError", combined);
+        Assert.DoesNotContain("Cannot convert value", combined);
+        try
+        {
+            File.Delete(script);
+        }
+        catch (IOException)
+        {
+            // The copy is only there so the -File path contains a space.
+        }
+    }
+
+    private static string ResolvePwsh()
+    {
+        var names = new[]
+        {
+            "pwsh",
+            "/usr/bin/pwsh",
+            "/usr/local/bin/pwsh",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", "pwsh"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "pwsh", "pwsh")
+        };
+        foreach (var name in names)
+        {
+            if (name == "pwsh")
+            {
+                var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+                foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var candidate = Path.Combine(dir, "pwsh");
+                    if (File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
+                }
+                continue;
+            }
+            if (File.Exists(name))
+            {
+                return name;
+            }
+        }
+        return "";
     }
 
     [Fact]

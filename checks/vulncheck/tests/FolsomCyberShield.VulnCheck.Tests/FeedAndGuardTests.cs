@@ -209,7 +209,8 @@ public class GuardTests
         };
         var windows = ScriptPlans.WindowsArguments("Invoke-FCSAssessment.ps1", answers, false, noElevate: true, @"D:\Folsom Cyber Shield\Windows");
         Assert.Contains("-NonInteractive", windows);
-        Assert.Contains("-NoNetwork:$true", windows);
+        Assert.DoesNotContain("-NoNetwork:$true", windows);
+        Assert.DoesNotContain(windows, arg => arg.Contains("NoNetwork", StringComparison.OrdinalIgnoreCase));
         Assert.Contains("-NoElevate", windows);
         Assert.Equal("Y", windows[windows.ToList().IndexOf("-Authorized") + 1]);
         Assert.Equal(@"D:\Folsom Cyber Shield\Windows", windows[windows.ToList().IndexOf("-ReportRoot") + 1]);
