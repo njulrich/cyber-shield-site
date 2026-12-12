@@ -14,7 +14,7 @@ Nothing in this report is sent off this PC.
 Client and contact details were left out. The device label and the date were kept.
 Other names are placeholders such as USER1, PC1, CLIENT1, and CONTACT1.
 Local account names are kept. Sign-in source addresses and other computer names are placeholders.
-Collected: Windows version and support date, pending updates, installed programs, antivirus, firewall, BitLocker, local administrators, screen lock, remote-access tools, SMBv1, Remote Desktop, Secure Boot, TPM, and startup programs.
+Collected: Windows version and support date, pending updates, installed programs, password managers, antivirus, firewall, BitLocker, backup, local administrators, accounts and sign-ins, device history, scheduled tasks, crypto wallets, security settings, browser extensions, screen lock, remote-access tools, SMBv1, Remote Desktop, Secure Boot, TPM, and startup programs.
 Support table date: 2026-12-11. Network queries: off (default).
 
 ------------------------------------------------------------
@@ -24,21 +24,17 @@ Findings
 - There are 2 pending Windows updates (offline list).
 - Java installed (Java 8 Update 421, 8.0.4210.10).
 - Adobe Reader or Acrobat installed (Adobe Acrobat Reader, 24.002.20857).
-- Google Chrome installed (Google Chrome, 131.0.6778.204).
-- Microsoft Edge installed (Microsoft Edge, 131.0.2903.112).
 - Mozilla Firefox installed (Mozilla Firefox, 133.0).
 - Microsoft 365 or Office installed (Microsoft 365 Apps for business, 16.0.18227.20162).
-- Zoom installed (Zoom, 6.2.3).
 - 7-Zip installed (7-Zip 24.08, 24.08).
 - TeamViewer present (installed and running, 15.58.4).
 - Defender signatures are 12 days old.
 - BitLocker off on C:.
 - Screensaver is not set to require a password.
 - No backup was evident from File History, OneDrive folder backup, or a backup program. System Restore needs admin to read.
-- Microsoft Visual C++ 2010 x64 Redistributable is worth a look: Visual C++ 2010 redistributable is out of support. Software support table copied 2026-12-11.
-- Microsoft Windows Desktop Runtime - 6.0.36 is worth a look: .NET 6 is out of support (ended by 2024-11-12). Software support table copied 2026-12-11.
+- Visual C++ 2010 redistributables (1 item) is out of support. Software support table copied 2026-12-11.
+- .NET 6 runtimes (1 item) is out of support (ended 2024-11-12). Software support table copied 2026-12-11.
 - Jordan: Signed-in user is a local administrator. A standard daily account is safer.
-- Jordan: Password never expires.
 - Jordan: Remote Desktop sign-in from another computer.
 - Administrator: Built-in Administrator account is enabled.
 - Administrator: Admin account other than the main user.
@@ -52,6 +48,10 @@ Findings
 - Guest: Guest account is enabled.
 - Guest: Enabled but never used.
 - Profile C:\Users\USER3 is worth a look: temporary profile.
+- This PC was set up before under another name/account; confirm with the client.
+- Task 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890' is worth a look: Task name is only a GUID or random; Target program is missing; Task is for an account that is not on this PC.
+- Possible wallet secret stored as a plain file: move to the hardware wallet / password manager or offline paper backup.
+- User Account Control is off.
 
 ------------------------------------------------------------
 Check log
@@ -126,6 +126,11 @@ Flagged products:
   Zoom installed: Zoom 6.2.3
   7-Zip installed: 7-Zip 24.08 24.08
   TeamViewer present: 15.58.4
+Out of support (table copied 2026-12-11):
+  Visual C++ 2010 redistributables
+    Microsoft Visual C++ 2010 x64 Redistributable
+  .NET 6 runtimes ended 2024-11-12
+    Microsoft Windows Desktop Runtime - 6.0.36
 Applications:
   Java 8 Update 421  8.0.4210.10  Oracle
   Adobe Acrobat Reader  24.002.20857  Adobe
@@ -234,15 +239,20 @@ Backup
 File History: off
 OneDrive folder backup: off
 Windows Backup: not found
-System Restore: needs admin count=
+System Restore: needs admin
 
 ------------------------------------------------------------
 Accounts and sign-ins
 ------------------------------------------------------------
 Each account has a verdict of Looks normal or Worth a look.
-Sign-in history in the Security log needs an administrator window. The account list was still read.
+Sign-in history (last 30 days):
+  Jordan: 4 successful, first 2026-12-01T09:00:00, last 2026-12-11T09:00:00, types 2, 10
+    type 10 from IP2 WORKSTATION1 (1)
+  NewUser: 12 failed
+    12 on 2026-12-09 from IP3 WORKSTATION1
+  2026-12-08T09:05:00 OldAdmin added to Administrators (4732)
 Jordan | enabled=True | admin=True | rid=1001 | Worth a look
-  Reasons: Signed-in user is a local administrator. A standard daily account is safer; Password never expires; Remote Desktop sign-in from another computer
+  Reasons: Signed-in user is a local administrator. A standard daily account is safer; Remote Desktop sign-in from another computer
 Administrator | enabled=True | admin=True | rid=500 | Worth a look
   Reasons: Built-in Administrator account is enabled; Admin account other than the main user; Password never expires
 OldAdmin | enabled=True | admin=True | rid=1002 | Worth a look
@@ -252,9 +262,69 @@ NewUser | enabled=True | admin=False | rid=1003 | Worth a look
 Quiet | enabled=True | admin=False | rid=1004 | Looks normal
 Guest | enabled=True | admin=False | rid=501 | Worth a look
   Reasons: Guest account is enabled; Enabled but never used
-Profile C:\Users\USER3 temporary=True orphan=True
+User profiles:
+  C:\Users\Jordan temporary=False orphan=False
+  C:\Users\USER3 temporary=True orphan=True
+
+------------------------------------------------------------
+Device history
+------------------------------------------------------------
+Original install: 2024-02-01T00:00:00
+Earlier install or upgrade dates:
+  2023-11-02
+Earlier computer names:
+  DESKTOP-RGNHQSD (scheduled task)
+Earlier user names:
+  Darrin DeYoung (scheduled task)
+
+------------------------------------------------------------
+Scheduled task review
+------------------------------------------------------------
+GoogleUpdateTaskMachine | Looks normal | updater - keep
+  Run as: Jordan  Last run: 2026-12-11T09:00:00  Result: 0
+A1B2C3D4-E5F6-7890-ABCD-EF1234567890 | Worth a look
+  Reasons: Task name is only a GUID or random; Target program is missing; Task is for an account that is not on this PC
+  Run as: DESKTOP-RGNHQSD\Darrin DeYoung  Last run: 2025-04-26T08:00:00  Result: 0
+
+------------------------------------------------------------
+Please confirm with the client
+------------------------------------------------------------
+[ ] Recognized  [ ] Not recognized  Account: Jordan | enabled, administrator
+[ ] Recognized  [ ] Not recognized  Account: Administrator | enabled, administrator
+[ ] Recognized  [ ] Not recognized  Account: OldAdmin | enabled, administrator
+[ ] Recognized  [ ] Not recognized  Account: NewUser | enabled, standard
+[ ] Recognized  [ ] Not recognized  Account: Quiet | enabled, standard
+[ ] Recognized  [ ] Not recognized  Account: Guest | enabled, standard
+[ ] Recognized  [ ] Not recognized  Earlier computer: DESKTOP-RGNHQSD | scheduled task
+[ ] Recognized  [ ] Not recognized  Earlier user: USER4 DeYoung | scheduled task
+[ ] Recognized  [ ] Not recognized  Task: A1B2C3D4-E5F6-7890-ABCD-EF1234567890 | Task name is only a GUID or random; Target program is missing; Task is for an account that is not on this PC
+
+------------------------------------------------------------
+Crypto wallets
+------------------------------------------------------------
+No wallet file was opened or copied. Names were matched only.
+Clipboard-swap risk is covered by the scheduled task review and the startup review, which flag clipboard-related or random names running from AppData.
+App: Exodus 25.1.0
+Extension: MetaMask 12.0.0 (Chrome)
+Possible wallet secret files: 1. Names are omitted from this copy.
+
+------------------------------------------------------------
+Security settings
+------------------------------------------------------------
+User Account Control | Worth a look | off | User Account Control is off.
+Defender tamper protection | Good | on | Tamper protection is on.
+
+------------------------------------------------------------
+Browser extensions
+------------------------------------------------------------
+Chrome MetaMask | Low wallet
+
+------------------------------------------------------------
+Malware scan
+------------------------------------------------------------
+Malware scan was not requested. Pass -MalwareScan to run Loki-RS from the USB Tools folder.
+The scanner is not downloaded by this script. Nothing is quarantined or deleted.
 
 Folsom Cyber Shield. This report stayed on this PC.
-The software support table was copied on 2026-12-11.
-The support table was copied on 2026-12-11 and needs a periodic update.
+Support tables were copied on 2026-12-11 and need a periodic update.
 

@@ -273,7 +273,16 @@ Describe 'published sample report' {
             }
             $blob | Should -Not -Match 'compromised'
             $blob | Should -Not -Match 'hacked'
+            $blob | Should -Not -Match 'wallet\.dat'
         }
+        $open.Text | Should -Match 'wallet\.dat'
+        $open.Text | Should -Match 'Please confirm with the client'
+        $open.Text | Should -Match 'DESKTOP-RGNHQSD'
+        $open.Text | Should -Match 'No wallet file was opened or copied'
+        $shut.Text | Should -Match 'Names are omitted from this copy'
+        $shut.Json | Should -Match 'WALLETFILE1'
+        $shut.Json | Should -Match '"secretFileCount": 1'
+        $shut.Json | Should -Match '"filesOpened": false'
         $shut.Text | Should -Match 'Jordan'
         $shut.Json | Should -Match 'Jordan'
         $shut.Text | Should -Match 'Looks normal'
@@ -484,21 +493,32 @@ Describe 'password managers, backup, and end of life' {
         @($flags.Notable | ForEach-Object { $_.Key }) | Should -Not -Contain 'Java'
     }
 
-    It 'flags end-of-life runtimes and leaves the 2015-2022 redistributable alone' {
+    It 'groups end-of-life runtimes and leaves the 2015-2022 redistributable alone' {
         $products = @(
             [ordered]@{ Name = 'Microsoft Windows Desktop Runtime - 6.0.36'; Version = '6.0.36' }
+            [ordered]@{ Name = 'Microsoft Windows Desktop Runtime - 8.0.11'; Version = '8.0.11' }
+            [ordered]@{ Name = 'Microsoft .NET Runtime - 8.0.11'; Version = '8.0.11' }
+            [ordered]@{ Name = 'Microsoft ASP.NET Core 8.0.11'; Version = '8.0.11' }
+            [ordered]@{ Name = 'Microsoft .NET SDK 8.0.11'; Version = '8.0.11' }
+            [ordered]@{ Name = 'Microsoft Windows Desktop Runtime - 8.0.10'; Version = '8.0.10' }
+            [ordered]@{ Name = 'Microsoft .NET Runtime - 9.0.0'; Version = '9.0.0' }
             [ordered]@{ Name = 'Microsoft Visual C++ 2010 x64 Redistributable'; Version = '10.0.40219' }
             [ordered]@{ Name = 'Microsoft Visual C++ 2015-2022 Redistributable'; Version = '14.40.33810' }
             [ordered]@{ Name = 'Python 3.10.11'; Version = '3.10.11' }
             [ordered]@{ Name = 'Microsoft .NET Framework 4.8'; Version = '4.8.0' }
         )
         $lines = @(Get-FCSEndOfLifeFindings $products)
-        ($lines -join "`n") | Should -Match 'Desktop Runtime - 6'
-        ($lines -join "`n") | Should -Not -Match 'Framework 4.8'
-        ($lines -join "`n") | Should -Match '2010'
-        ($lines -join "`n") | Should -Match 'Python 3.10'
-        ($lines -join "`n") | Should -Not -Match '2015-2022'
-        ($lines -join "`n") | Should -Match '2026-12-11'
+        $text = $lines -join "`n"
+        $text | Should -Match '\.NET 6 runtimes \(1 item\) is out of support \(ended 2024-11-12\)'
+        $text | Should -Match '\.NET 8 runtimes \(5 items\) are out of support \(ended 2026-11-10\)'
+        $text | Should -Match '\.NET 9 runtimes \(1 item\) is out of support \(ended 2026-11-10\)'
+        $text | Should -Not -Match '2026-05-12'
+        $text | Should -Not -Match 'Framework 4.8'
+        $text | Should -Match '2010'
+        $text | Should -Match 'Python 3.10'
+        $text | Should -Not -Match '2015-2022'
+        @($lines | Where-Object { $_ -match '\.NET 8 runtimes' }).Count | Should -Be 1
+        $text | Should -Not -Match 'Desktop Runtime - 8'
     }
 
     It 'says no backup was evident when nothing was found' {
@@ -510,6 +530,19 @@ Describe 'password managers, backup, and end of life' {
             SystemRestore = [ordered]@{ CheckStatus = 'needs admin'; Count = $null }
         }))
         ($lines -join "`n") | Should -Match 'No backup was evident'
+        ($lines -join "`n") | Should -Not -Match 'no restore points'
+    }
+
+    It 'says there are no restore points when the count is zero' {
+        $lines = @(Get-FCSBackupFindings ([ordered]@{
+            FileHistory = 'on'
+            OneDriveKfm = 'off'
+            WindowsBackup = 'not found'
+            ThirdParty = @()
+            SystemRestore = [ordered]@{ CheckStatus = 'ok'; Count = 0 }
+        }))
+        ($lines -join "`n") | Should -Be 'System Restore has no restore points.'
+        Format-FCSRestoreLine ([ordered]@{ CheckStatus = 'ok'; Count = 0 }) | Should -Be 'System Restore: no restore points'
     }
 }
 
@@ -569,5 +602,213 @@ Describe 'names, firewall list, and preserved account names' {
         $out | Should -Not -Match 'OTHER-PC'
         $out | Should -Match 'WORKSTATION1'
         $out | Should -Not -Match '203.0.113.9'
+    }
+}
+
+Describe 'real PC fixes' {
+    It 'matches administrators by SID when the group name is not the local name' {
+        $nick = 'S-1-5-21-1-2-3-1001'
+        $adminSid = 'S-1-5-21-1-2-3-500'
+        $accounts = @(
+            [ordered]@{ name = 'nickm'; sid = $nick; enabled = $true; rid = 1001; admin = $false; accountKind = 'microsoft'; passwordNeverExpires = $true; lastLogon = $null; guest = $false; builtInAdministrator = $false }
+            [ordered]@{ name = 'Administrator'; sid = $adminSid; enabled = $true; rid = 500; admin = $false; accountKind = 'local'; passwordNeverExpires = $true; lastLogon = '2026-12-10T08:00:00'; guest = $false; builtInAdministrator = $true }
+        )
+        $members = @(
+            [ordered]@{ Name = 'MicrosoftAccount\nickm@outlook.com'; Sid = $nick; Class = 'User' }
+            [ordered]@{ Name = 'NICKSLAPTOP\Administrator'; Sid = $adminSid; Class = 'User' }
+        )
+        Resolve-FCSAdminAccounts -Accounts $accounts -Members $members
+        Add-FCSMemberAccountDetails -Members $members -Accounts $accounts
+        $accounts[0].admin | Should -Be $true
+        $accounts[1].admin | Should -Be $true
+        $members[0].Enabled | Should -Be $true
+        $members[0].Rid | Should -Be 1001
+        $members[1].Rid | Should -Be 500
+        $asOf = [datetime]'2026-12-11T15:30:00'
+        $profiles = @([ordered]@{ path = 'C:\Users\nickm'; sid = $nick; accountName = 'nickm'; lastUseTime = '2026-12-11T15:00:00'; loaded = $true; special = $false; orphan = $false; temporary = $false })
+        $signIns = [ordered]@{ readable = $true; successful = @([ordered]@{ account = 'someone-else'; sid = $nick; last = '2026-12-11T14:00:00'; sources = @() }); failed = @(); changes = @() }
+        $lines = @(Get-FCSAccountFindings -Accounts $accounts -Profiles $profiles -SignIns $signIns -MainUser 'nickm' -AsOf $asOf)
+        $text = $lines -join "`n"
+        $text | Should -Match 'nickm: Signed-in user is a local administrator'
+        $text | Should -Not -Match 'nickm: Enabled but never used'
+        $text | Should -Not -Match 'nickm: Password never expires'
+        $accounts[0].lastLogon | Should -Be '2026-12-11T15:30:00'
+        $text | Should -Match 'Administrator: Built-in Administrator account is enabled'
+        $text | Should -Match 'Administrator: Password never expires'
+    }
+
+    It 'does not call the signed-in user unused when LastLogon is null' {
+        $accounts = @([ordered]@{ name = 'nickm'; sid = 'S-1-5-21-9'; enabled = $true; admin = $false; accountKind = 'microsoft'; lastLogon = $null; passwordNeverExpires = $true; guest = $false; builtInAdministrator = $false })
+        $lines = @(Get-FCSAccountFindings -Accounts $accounts -Profiles @() -SignIns $null -MainUser 'nickm' -AsOf ([datetime]'2026-12-11T15:30:00'))
+        ($lines -join "`n") | Should -Not -Match 'never used'
+        $accounts[0].lastLogon | Should -Be '2026-12-11T15:30:00'
+    }
+
+    It 'skips service profiles and flags a task for a removed account' {
+        Test-FCSSkipProfile -Path 'C:\WINDOWS\ServiceProfiles\MSSQLSERVER' -Sid 'S-1-5-80-123' -Special $false | Should -Be $true
+        Test-FCSSkipProfile -Path 'C:\Users\Darrin DeYoung' -Sid 'S-1-5-21-1-2-3-1002' -Special $false | Should -Be $false
+        Test-FCSSkipProfile -Path 'C:\Users\nickm' -Sid 'S-1-5-18' -Special $false | Should -Be $true
+        $tasks = @([ordered]@{ Name = 'OneDrive Startup Task-S-1-5-21-1-2-3-1002'; Command = 'C:\Users\Darrin DeYoung\AppData\OneDrive.exe'; Sid = 'S-1-5-21-1-2-3-1002' })
+        $known = @{ 'S-1-5-21-1-2-3-1001' = $true }
+        $lines = @(Get-FCSRemovedAccountTaskFindings -Tasks $tasks -AccountSids $known)
+        ($lines -join "`n") | Should -Match 'removed account'
+        $known['S-1-5-21-1-2-3-1002'] = $true
+        @(Get-FCSRemovedAccountTaskFindings -Tasks $tasks -AccountSids $known).Count | Should -Be 0
+    }
+
+    It 'prints sign-in history, including an empty window' {
+        $empty = @(Format-FCSSignInLines -SignIns ([ordered]@{ readable = $true; successful = @(); failed = @(); changes = @() }) -Note '')
+        ($empty -join "`n") | Should -Be 'Sign-in history: none in last 30 days.'
+        $rows = @(Format-FCSSignInLines -SignIns ([ordered]@{
+            readable = $true
+            successful = @([ordered]@{ account = 'nickm'; count = 2; first = '2026-12-01T09:00:00'; last = '2026-12-11T09:00:00'; logonTypes = @(2); sources = @() })
+            failed = @()
+            changes = @()
+        }) -Note '')
+        ($rows -join "`n") | Should -Match 'nickm: 2 successful'
+    }
+
+    It 'treats firewall NotConfigured as Block and keeps Chrome out of findings' {
+        Convert-FCSInboundAction 'NotConfigured' | Should -Be 'Block (default)'
+        Convert-FCSInboundAction 0 | Should -Be 'Block (default)'
+        Convert-FCSInboundAction 'Allow' | Should -Be 'Allow'
+        $parsed = Get-FCSNetLocalGroupMembers -Text "Alias name     Administrators`r`n-------------------------------------------------------------------------------`r`nnickm`r`nThe command completed successfully.`r`n"
+        @($parsed | ForEach-Object { $_.Name }) | Should -Be @('nickm')
+        $findings = @(Get-FCSFindings ([ordered]@{
+            softwareFlags = @{ Notable = @(
+                @{ Label = 'Google Chrome installed'; Name = 'Google Chrome'; Version = '131' }
+                @{ Label = 'Microsoft Edge installed'; Name = 'Microsoft Edge'; Version = '131' }
+                @{ Label = 'Zoom installed'; Name = 'Zoom'; Version = '6' }
+                @{ Label = 'Java installed'; Name = 'Java 8'; Version = '8' }
+            ) }
+        }))
+        $text = $findings -join "`n"
+        $text | Should -Match 'Java installed'
+        $text | Should -Not -Match 'Google Chrome'
+        $text | Should -Not -Match 'Microsoft Edge'
+        $text | Should -Not -Match 'Zoom installed'
+    }
+}
+
+Describe 'device history, task review, and wallets' {
+    It 'finds an earlier computer and user from a task principal' {
+        $clues = Get-FCSHistoryClues -Text 'At log on of DESKTOP-RGNHQSD\Darrin DeYoung' -Source 'scheduled task'
+        $more = Get-FCSHistoryClues -Text 'The name changed from OLD-PC to NICKSLAPTOP.' -Source 'System log 6011'
+        $all = New-Object System.Collections.Generic.List[object]
+        foreach ($clue in $clues) { $all.Add($clue) }
+        foreach ($clue in $more) { $all.Add($clue) }
+        $history = Merge-FCSDeviceHistory -Clues $all -CurrentComputer 'NICKSLAPTOP' -CurrentUsers @('nickm') -InstallDate '2024-01-01' -EarlierDates @('2023-11-02')
+        @($history.earlierComputers | ForEach-Object { $_.name }) | Should -Contain 'DESKTOP-RGNHQSD'
+        @($history.earlierUsers | ForEach-Object { $_.name }) | Should -Contain 'Darrin DeYoung'
+        @(Get-FCSDeviceHistoryFindings $history) | Should -Contain 'This PC was set up before under another name/account; confirm with the client.'
+        $dates = Get-FCSSourceOsDates -KeyNames @('Source OS (Updated on 2025-04-26)')
+        $dates.Contains('2025-04-26') | Should -Be $true
+    }
+
+    It 'keeps a signed vendor updater and flags a removed-account task' {
+        $sids = @{ 'S-1-5-21-1-1001' = $true }
+        $good = Get-FCSTaskVerdict -Task ([ordered]@{
+            name = 'GoogleUpdateTaskMachine'
+            runAs = 'SYSTEM'
+            sid = 'S-1-5-18'
+            exe = 'C:\Program Files\Google\Update\GoogleUpdate.exe'
+            exists = $true
+            signatureStatus = 'Valid'
+            signer = 'CN=Google LLC'
+        }) -AccountSids $sids
+        $good.verdict | Should -Be 'Looks normal'
+        $good.label | Should -Be 'updater - keep'
+        $bad = Get-FCSTaskVerdict -Task ([ordered]@{
+            name = 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890'
+            runAs = 'DESKTOP-RGNHQSD\Darrin DeYoung'
+            sid = 'S-1-5-21-9-1002'
+            exe = 'C:\Users\Darrin DeYoung\AppData\Roaming\clipper.exe'
+            arguments = ''
+            exists = $false
+            signatureStatus = ''
+            signer = ''
+        }) -AccountSids $sids
+        $bad.verdict | Should -Be 'Worth a look'
+        $bad.reasons | Should -Contain 'Task name is only a GUID or random'
+        $bad.reasons | Should -Contain 'Target program is missing'
+        $bad.reasons | Should -Contain 'Task is for an account that is not on this PC'
+        $bad.reasons | Should -Contain 'Clipboard-related name or command running from a user-writable path'
+        $encoded = Get-FCSTaskVerdict -Task ([ordered]@{
+            name = 'Quiet task'
+            exe = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+            arguments = '-enc AAA'
+            exists = $true
+            signatureStatus = 'Valid'
+            signer = 'CN=Microsoft Corporation'
+        }) -AccountSids $sids
+        $encoded.verdict | Should -Be 'Worth a look'
+        $encoded.reasons | Should -Contain 'Runs a script host with encoded or download-style arguments'
+    }
+
+    It 'matches wallet secret names and does not open them' {
+        Test-FCSWalletSecretName 'wallet.dat' | Should -Be $true
+        Test-FCSWalletSecretName 'my seed phrase.txt' | Should -Be $true
+        Test-FCSWalletSecretName 'UTC--2024-01-01' | Should -Be $true
+        Test-FCSWalletSecretName 'notes.txt' | Should -Be $false
+        $hits = Get-FCSWalletAppHits -Products @([ordered]@{ Name = 'Exodus'; Version = '25.1.0' })
+        $hits[0].name | Should -Be 'Exodus'
+        $lines = @(Get-FCSWalletFindings ([ordered]@{ secretFileCount = 1 }))
+        $lines[0] | Should -Match 'Possible wallet secret stored as a plain file'
+        $lines[0] | Should -Not -Match 'wallet.dat'
+    }
+}
+
+Describe 'security settings, extensions, and malware scan' {
+    It 'puts only the short list of hardening problems into findings' {
+        $items = Get-FCSHardeningItems -Values @{
+            EnableLUA = 0
+            Tamper = $false
+            RunAsPPL = $false
+            Smb1 = $true
+            Sip = $false
+            Gatekeeper = $true
+        }
+        ($items | Where-Object { $_.id -eq 'uac' }).status | Should -Be 'Worth a look'
+        ($items | Where-Object { $_.id -eq 'defender-tamper' }).status | Should -Be 'Worth a look'
+        ($items | Where-Object { $_.id -eq 'smb1' }).status | Should -Be 'Worth a look'
+        ($items | Where-Object { $_.id -eq 'gatekeeper' }).status | Should -Be 'Good'
+        $lines = @(Get-FCSHardeningFindings $items)
+        $text = $lines -join "`n"
+        $text | Should -Match 'User Account Control is off'
+        $text | Should -Match 'tamper protection is off'
+        $text | Should -Match 'RunAsPPL'
+        $text | Should -Match 'System Integrity Protection is off'
+        $text | Should -Not -Match 'SMBv1'
+        $text | Should -Not -Match 'Gatekeeper is off'
+    }
+
+    It 'rates a debugger extension high and a store extension low' {
+        $high = Get-FCSExtensionRisk -Permissions @('debugger') -HostPermissions @() -FromStore $true -InstallType 'normal' -DeveloperMode $false -UnknownPolicy $false
+        $high.risk | Should -Be 'High'
+        $low = Get-FCSExtensionRisk -Permissions @('storage') -HostPermissions @() -FromStore $true -InstallType 'normal' -DeveloperMode $false -UnknownPolicy $false
+        $low.risk | Should -Be 'Low'
+        $wallet = Test-FCSWalletExtensionId 'nkbihfbeogaeaoehlefnkodbefgpgknn'
+        $wallet | Should -Be $true
+        $rows = @(
+            [ordered]@{ risk = 'High' }
+            [ordered]@{ risk = 'Worth a look' }
+            [ordered]@{ risk = 'Low' }
+        )
+        @(Get-FCSExtensionFindings $rows) | Should -Be 'Browser extensions: 1 high, 1 worth a look.'
+    }
+
+    It 'builds a read-only Loki command and skips a missing scanner' {
+        $args = Get-FCSLokiArguments -Folder 'C:\Users\Jordan\Downloads' -LogPath 'C:\Reports\loki.log' -JsonlPath 'C:\Reports\loki.jsonl'
+        $args | Should -Match '--no-tui'
+        $args | Should -Match '--no-procs'
+        $args | Should -Match '--no-html'
+        $args | Should -Not -Match 'update'
+        $skipped = Get-FCSMalwareScanSkipped -Requested $true -Reason 'Scanner not found on USB, skipped'
+        $skipped.ran | Should -Be $false
+        $skipped.error | Should -Be 'Scanner not found on USB, skipped'
+        $hits = ConvertFrom-FCSLokiJsonl -Text '{"path":"C:\\Users\\Jordan\\Downloads\\a.exe","rule":"Demo_Rule","score":80,"level":"ALERT"}'
+        $hits[0].rule | Should -Be 'Demo_Rule'
+        $hits[0].score | Should -Be 80
+        Resolve-FCSLokiTool -ToolsRoot 'C:\missing-tools' | Should -Be $null
     }
 }

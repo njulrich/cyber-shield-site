@@ -17,14 +17,21 @@ Windows (`checks/windows/Invoke-FCSAssessment.ps1`), on Windows PowerShell 5.1 o
 - Installed programs and versions from the uninstall registry, plus an optional `winget list`.
 - A flag when Java, Adobe Reader or Acrobat, Chrome, Edge, Firefox, Microsoft 365 or Office, Zoom, or 7-Zip is installed.
 - Password managers (Proton Pass, Bitwarden, 1Password, LastPass, Dashlane, Keeper, KeePass, KeePassXC, NordPass, RoboForm, Enpass). A finding if none is found.
-- Backup: File History, OneDrive folder backup, Windows Backup, common backup programs, and System Restore when an administrator window can read it. A finding if no backup is evident.
-- End-of-life software from a table copied on 2026-12-11: .NET (not .NET Framework 4.8) through .NET 9, Visual C++ 2005 through 2013 redistributables, and Python versions that are past end of life. Visual C++ 2015-2022 is not flagged.
+- Backup: File History, OneDrive folder backup, Windows Backup, common backup programs, and System Restore when an administrator window can read it. A finding if no backup is evident. Zero restore points is reported as `no restore points` and is its own finding.
+- End-of-life software from a table copied on 2026-12-11. .NET dates follow [Microsoft's .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core): .NET 9 ended 2026-11-10, .NET 8 ended 2026-11-10, .NET 7 ended 2024-05-14, and .NET 6 ended 2024-11-12. .NET Framework 4.8 and Visual C++ 2015-2022 are not flagged. Findings name one line per family, and the software section lists the items. Chrome, Edge, and Zoom stay in the software section and are not findings unless a version check marks them outdated.
 - Antivirus (Defender and Security Center), real-time protection, and signature age.
-- Firewall profiles, BitLocker per drive, local administrators, and screen lock.
+- Firewall profiles. A default inbound action of NotConfigured is shown as `Block (default)`. BitLocker per drive, local administrators (matched by SID, with enabled and RID), and screen lock.
 - Remote-access tools (AnyDesk, TeamViewer, ScreenConnect or ConnectWise, Splashtop, RustDesk, LogMeIn, VNC, Chrome Remote Desktop).
 - SMBv1, Remote Desktop and Network Level Authentication, Secure Boot, TPM.
 - Startup programs: Run keys, the Startup folders, and scheduled tasks that run at sign-in. Listed only. `desktop.ini` in a Startup folder is skipped.
-- Accounts and sign-ins. Every local account is listed with a verdict of `Looks normal` or `Worth a look`, and a `reasons` list in plain words (for example `Admin account other than the main user`, `Enabled but unused for 143 days`, `Created 3 days ago`, `12 failed sign-ins on 2026-12-09`, `Remote Desktop sign-in from another computer`). The same rules fill the per-account reasons and the Findings list. The wording stays neutral. Sign-in history (the last 30 days of the Security log) needs an administrator window. Without it, the account list is still written and that part is marked needs admin.
+- Accounts and sign-ins. Every local account is listed with a verdict of `Looks normal` or `Worth a look`, and a `reasons` list in plain words (for example `Admin account other than the main user`, `Enabled but unused for 143 days`, `Created 3 days ago`, `12 failed sign-ins on 2026-12-09`, `Remote Desktop sign-in from another computer`). The same rules fill the per-account reasons and the Findings list. The wording stays neutral. Administrator membership is matched by SID, so a Microsoft account listed as `MicrosoftAccount\...` or `COMPUTER\name` still lines up with the local user. Last use is the latest of LastLogon, the profile's last use, a loaded profile, and the last successful sign-in for that SID. The signed-in user is never called unused. `Password never expires` is a reason only for an enabled local administrator who is not the person using the PC. It is not a reason for a Microsoft account. Sign-in history (the last 30 days of the Security log) is printed in the report, or `none in last 30 days` when the log was readable and empty. Without an administrator window that part is marked needs admin, and a failed read is written in the log. Service profiles and well-known system SIDs are skipped. Real `C:\Users` profiles are listed, including orphans. A scheduled task whose SID has no current account is `task for a removed account`.
+- Device history: the original Windows install date, earlier in-place upgrade dates from `HKLM\SYSTEM\Setup\Source OS*`, and earlier computer or user names from scheduled-task principals, task authors, and System event 6011 when that log can be read. A finding asks the technician to confirm an earlier name or account with the client.
+- Scheduled task review: every task outside `\Microsoft\Windows\`, with a verdict of `Looks normal` or `Worth a look`. A signed updater from Google, Microsoft, Brave, Adobe, Zoom, or Dell is labeled `updater - keep`.
+- Crypto wallets: installed wallet apps and browser extensions (name and version from `manifest.json` only). Files such as `wallet.dat` are matched by name in Desktop, Documents, Downloads, and OneDrive, two levels deep. Those files are not opened or copied. A redacted copy shows only the count and a `WALLETFILE` placeholder.
+- A "Please confirm with the client" checklist of every enabled account, every earlier computer or user, and every task that is worth a look. The same rows are `confirmations` in the JSON.
+- Security settings in `hardening.items`. Each item has `id`, `name`, `value`, `expected`, `status` (`Good`, `Worth a look`, or `Unknown`), and `why`. Only a short list is copied into Findings: UAC off, Defender tamper protection off, LSA RunAsPPL off, System Integrity Protection off, and Gatekeeper off. SMBv1 and Remote Desktop without NLA stay in the existing findings and are not repeated.
+- Browser extensions in `browserExtensions.extensions`. Each row has `browser`, `profile`, `id`, `name`, `version`, `enabled`, `fromStore`, `installType` (`normal`, `policy`, `sideloaded`, or `dev`), `permissions`, `hostPermissions`, `risk` (`Low`, `Worth a look`, or `High`), `reasons`, and `walletExtension`. Findings has one summary line for the high and worth-a-look counts.
+- An optional malware scan, off unless you pass `-MalwareScan` or `--malware-scan`. It runs Loki-RS from the USB `Tools` folder if that file is already there. It does not download the scanner. See `checks/Tools/README.md`. Results are `malwareScan`: `ran`, `tool`, `toolVersion`, `rulesVersion`, `scannedPaths`, `durationSec`, `hits` (`path`, `rule`, `score`, `level`), and `error`.
 
 Mac (`checks/mac/fcs-assessment.sh`), on the Mac's own bash or zsh. Nothing is installed.
 
@@ -34,6 +41,9 @@ Mac (`checks/mac/fcs-assessment.sh`), on the Mac's own bash or zsh. Nothing is i
 - Screen lock, administrator accounts, and installed apps with the same product flags as Windows.
 - Password managers in `/Applications`, and Time Machine (`tmutil` status, destination, and latest backup only).
 - Accounts and sign-ins for accounts with UID 500 or higher, plus the guest setting. Each account has the same `verdict` and `reasons` fields as Windows.
+- Device history from `/var/db/.AppleSetupDone`, `system_profiler SPInstallHistoryDataType`, and `scutil --get ComputerName` / `LocalHostName`.
+- LaunchAgents and LaunchDaemons in `/Library` and the user Library (not `/System`), with `codesign -dv` read only.
+- Crypto wallets by app name and extension id. Secret files are matched by name only and are not opened.
 - Remote-access tools, login items, LaunchAgents, and LaunchDaemons. Listed only. They are not loaded or unloaded.
 - Sharing: Screen Sharing, File Sharing, Remote Login (SSH), Remote Management, Internet Sharing, Bluetooth Sharing, and AirDrop when that setting can be read.
 
@@ -87,7 +97,14 @@ Windows and Mac use the same account object so a later visit can be compared wit
 
 `accounts.Profiles` has `path`, `sid`, `lastUseTime`, `special`, `loaded`, `accountName`, `orphan`, `temporary`.
 
-`accounts.SignIns` has `readable`, `windowDays` (30), `successful`, `failed`, and `changes`. A successful row has `account`, `count`, `first`, `last`, `logonTypes`, and `sources` (`logonType`, `ip`, `workstation`, `count`). A failed row has `account`, `count`, and `sources` (`ip`, `workstation`, `count`, `day`). A change row has `eventId`, `time`, `account`, and `detail`. On a Mac, fields that do not apply are null, and `uid` is the account id. `created` is filled only when the script actually saw the account get created. It is not the profile folder's date.
+`accounts.SignIns` has `readable`, `windowDays` (30), `successful`, `failed`, and `changes`. A successful row has `account`, `sid`, `count`, `first`, `last`, `logonTypes`, and `sources` (`logonType`, `ip`, `workstation`, `count`). A failed row has `account`, `sid`, `count`, and `sources` (`ip`, `workstation`, `count`, `day`). A change row has `eventId`, `time`, `account`, and `detail`. On a Mac, fields that do not apply are null, and `uid` is the account id. `created` is filled only when the script actually saw the account get created. It is not the profile folder's date.
+
+Added objects, same names on Windows and Mac:
+
+- `deviceHistory`: `installDate`, `earlierInstallDates`, `earlierComputers` (`name`, `source`), `earlierUsers` (`name`, `source`), `currentComputer`
+- `scheduledTasks.Tasks[]`: `name`, `path`, `state`, `author`, `runAs`, `sid`, `actions` (`exe`, `arguments`), `triggers`, `lastRun`, `lastResult`, `signatureStatus`, `signer`, `verdict`, `reasons`, `label` (`updater - keep` or empty)
+- `confirmations[]`: `type` (`account`, `earlierComputer`, `earlierUser`, or `task`), `name`, `detail`
+- `cryptoWallets`: `apps` (`name`, `version`, `source`), `extensions` (`browser`, `profile`, `id`, `name`, `version`), `secretFiles` (`path`, `name`, `kind`), `secretFileCount`, `filesOpened` (always false), `clipboardNote`, `clipboardFlags` (`name`, `location`, `reason`)
 
 ## How to run it tomorrow
 
@@ -110,7 +127,7 @@ certutil -hashfile Invoke-FCSAssessment.ps1 SHA256
 The SHA256 value must be:
 
 ```text
-c724a6646ac5105d8ced772dd4f1ab966f6b01fde83352f0c7725bf9eccad346
+4bd5ccef092eb0365d623d3508d4f6f6702a5cbce20032b5f6bfce7d50eb6387
 ```
 
 That is the `windows/Invoke-FCSAssessment.ps1` line in `checks/SHA256SUMS`. If it does not match, do not run the file.
@@ -146,7 +163,7 @@ shasum -a 256 fcs-assessment.sh
 The SHA256 value must be:
 
 ```text
-afa71032e502db8d3cb5311503b9728aa5fcfb291416322ec3990de43f83a543
+fead643201756344e3681de9cd272515bb4a2e9007bee6e2e139149d1fe8eee4
 ```
 
 That is the `mac/fcs-assessment.sh` line in `checks/SHA256SUMS`.
