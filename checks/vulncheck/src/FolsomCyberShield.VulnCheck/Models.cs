@@ -79,6 +79,7 @@ public sealed class ChangeSet
     public List<ChangeItem> NewItems { get; set; } = new();
 
     public AccountChanges? Accounts { get; set; }
+    public SectionChanges? Sections { get; set; }
 }
 
 public sealed class VulnReport
@@ -100,6 +101,7 @@ public sealed class VulnReport
     /// Null when the collection report had no accounts section (an older visit).
     /// </summary>
     public DeviceAccounts? Accounts { get; set; }
+    public VisitFacts? Facts { get; set; }
 }
 
 public sealed class SoftwareTarget
@@ -131,4 +133,5 @@ public sealed class DevicePicture
     public List<SoftwareTarget> Software { get; } = new();
     public List<FindingRow> Config { get; } = new();
     public DeviceAccounts? Accounts { get; set; }
+    public VisitFacts? Facts { get; set; }
 }

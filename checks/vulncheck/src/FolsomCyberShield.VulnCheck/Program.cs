@@ -9,6 +9,7 @@ public sealed class AppIO
     public required Func<string, string?> Environment { get; init; }
     public required string ExecutablePath { get; init; }
     public IProcessRunner Processes { get; init; } = new SystemProcessRunner();
+    public bool PauseAtEnd { get; init; }
 
     public static AppIO FromConsole() => new()
     {
@@ -17,7 +18,8 @@ public sealed class AppIO
         Error = Console.Error,
         Clock = static () => DateTimeOffset.Now,
         Environment = static name => System.Environment.GetEnvironmentVariable(name),
-        ExecutablePath = System.Environment.ProcessPath ?? AppContext.BaseDirectory
+        ExecutablePath = System.Environment.ProcessPath ?? AppContext.BaseDirectory,
+        PauseAtEnd = !Console.IsInputRedirected
     };
 }
 
@@ -42,7 +44,40 @@ public static class Program
         {
             return Compare(options, io);
         }
-        return Visit(options, io).GetAwaiter().GetResult();
+        return Finish(Visit(options, io).GetAwaiter().GetResult(), options, io);
+    }
+
+    private static int Finish(int code, RunOptions options, AppIO io)
+    {
+        if (!options.Intake.NonInteractive && !options.Compare && io.PauseAtEnd)
+        {
+            io.Output.WriteLine();
+            io.Output.WriteLine("Press Enter to close.");
+            io.Input.ReadLine();
+        }
+        return code;
+    }
+
+    public static bool AskFullCheck(Func<string, string?> prompt, Action<string> say)
+    {
+        while (true)
+        {
+            var typed = prompt("Run with admin rights for a full check? (Y/n)");
+            if (string.IsNullOrWhiteSpace(typed))
+            {
+                return true;
+            }
+            var text = typed.Trim().ToLowerInvariant();
+            if (text is "y" or "yes")
+            {
+                return true;
+            }
+            if (text is "n" or "no")
+            {
+                return false;
+            }
+            say("Answer Y or N. Press Enter for yes.");
+        }
     }
 
     public static string UsbRootFromExecutable(string executablePath)
@@ -68,7 +103,7 @@ public static class Program
             io.Output.Write(text + ": ");
             return io.Input.ReadLine();
         }
-        var intake = Intake.Resolve(options.Intake, options.Intake.NonInteractive ? null : Prompt, now);
+        var intake = Intake.Resolve(options.Intake, options.Intake.NonInteractive ? null : Prompt, now, line => io.Output.WriteLine(line));
         if (!intake.Ok || intake.Answers is null)
         {
             io.Error.WriteLine(intake.Message);
@@ -110,7 +145,19 @@ public static class Program
         }
         else
         {
-            var collected = await ScriptCollector.RunAsync(store, exeDir, answers, options.Redact, io.Processes, CancellationToken.None);
+            var elevate = false;
+            if (OperatingSystem.IsWindows())
+            {
+                if (options.Elevate)
+                {
+                    elevate = true;
+                }
+                else if (!options.NoElevate && !options.Intake.NonInteractive)
+                {
+                    elevate = AskFullCheck(Prompt, line => io.Output.WriteLine(line));
+                }
+            }
+            var collected = await ScriptCollector.RunAsync(store, exeDir, answers, options.Redact, elevate, line => io.Output.WriteLine(line), io.Processes, CancellationToken.None);
             if (!collected.Ok)
             {
                 io.Error.WriteLine(collected.Message);
@@ -143,7 +190,8 @@ public static class Program
             : Path.Combine(store.Root, "Reports", SafeNames.ClientFolder(answers.ClientName)!);
         var history = History.Load(historyFolder);
         report.Accounts = picture.Accounts;
-        report.Changes = VisitComparison.Compare(history, answers.DeviceLabel, answers.Generated, report.Findings, picture.Accounts);
+        report.Facts = picture.Facts;
+        report.Changes = VisitComparison.Compare(history, answers.DeviceLabel, answers.Generated, report.Findings, picture.Accounts, picture.Facts);
         if (options.Redact)
         {
             ReportWriter.ApplyRedaction(report, RedactionSeeds.From(answers, picture));
@@ -270,6 +318,12 @@ public static class Program
             {
                 case "--redact":
                     options.Redact = true;
+                    break;
+                case "--elevate":
+                    options.Elevate = true;
+                    break;
+                case "--no-elevate":
+                    options.NoElevate = true;
                     break;
                 case "--offline":
                     options.Offline = true;
@@ -421,6 +475,8 @@ public sealed class RunOptions
     public bool Help { get; set; }
     public bool Compare { get; set; }
     public bool Redact { get; set; }
+    public bool Elevate { get; set; }
+    public bool NoElevate { get; set; }
     public bool Offline { get; set; }
     public string UsbRoot { get; set; } = "";
     public string ExecutablePath { get; set; } = "";

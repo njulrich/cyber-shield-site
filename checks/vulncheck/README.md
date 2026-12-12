@@ -54,7 +54,15 @@ You can pass the same answers on the command line with `--noninteractive` so a r
 
 ## Windows
 
-SmartScreen will say the publisher is unknown, because the file is not signed with a paid certificate. Choose **More info**, then **Run anyway**.
+This program is a .NET 10 single-file program. SmartScreen will say the publisher is unknown, because the file is not signed with a paid certificate. Choose **More info**, then **Run anyway**.
+
+It asks the visit questions first. On a required question, a blank Enter asks again. A second blank Enter in a row stops with `Stopped, no report written.` A wrong answer (not a blank) asks again and shows the hint. It does not count as one of the blanks.
+
+It then asks `Run with admin rights for a full check? (Y/n)`. Enter or Y opens the collection script with the 64-bit Windows PowerShell (`System32`, or `SysNative` if this program is 32-bit) and waits for that window. N runs the script with `-NoElevate` and says that BitLocker, Secure Boot, TPM, and sign-in history need an administrator. Paths with spaces, including `D:\Folsom Cyber Shield\Windows`, are quoted.
+
+When you start it by double-click, it waits with `Press Enter to close` after the report path or the error. `--noninteractive` skips that wait.
+
+The script's last line `REPORT_JSON=<path>` is the collection file it uses. If that line is missing, it uses the newest JSON under `Windows\Reports` for this device written during the run. The script's output is saved on the stick as `cache\collect-last.log`, and the last lines are shown if the script fails.
 
 ```text
 Windows\fcs-vulncheck.exe
@@ -166,4 +174,4 @@ The tests use the recorded feeds. They do not call NVD, CISA, or endoflife.date.
 
 ## Build
 
-GitHub Actions workflow `vulncheck` builds `win-x64` on Linux and `osx-arm64` plus `osx-x64` on a macOS runner, ad-hoc signs the Mac binaries, and uploads them with SHA256 sums. Download the `fcs-vulncheck-usb` artifact from the workflow run. A universal Mac binary is not used: a .NET single-file build does not combine cleanly with `lipo`, so the stick carries both Mac binaries.
+The program targets .NET 10. GitHub Actions workflow `vulncheck` builds `win-x64` on Linux and `osx-arm64` plus `osx-x64` on a macOS runner, ad-hoc signs the Mac binaries, and uploads them with SHA256 sums. Download the `fcs-vulncheck-usb` artifact from the workflow run. A universal Mac binary is not used: a .NET single-file build does not combine cleanly with `lipo`, so the stick carries both Mac binaries.

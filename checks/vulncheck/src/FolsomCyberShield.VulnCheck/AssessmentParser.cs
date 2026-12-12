@@ -31,6 +31,7 @@ public static class AssessmentParser
             ParseMac(root, picture);
         }
         CollectionNotes.Add(root, picture);
+        VisitSections.Add(root, picture);
         return picture;
     }
 

@@ -207,10 +207,11 @@ public class GuardTests
             Technician = "Nick Ulrich",
             Generated = new DateTimeOffset(2026, 12, 11, 15, 30, 0, TimeSpan.Zero)
         };
-        var windows = ScriptPlans.WindowsArguments("Invoke-FCSAssessment.ps1", answers, false);
+        var windows = ScriptPlans.WindowsArguments("Invoke-FCSAssessment.ps1", answers, false, noElevate: true);
         Assert.Contains("-NonInteractive", windows);
         Assert.Contains("-Authorized", windows);
         Assert.Contains("-NoNetwork:$true", windows);
+        Assert.Contains("-NoElevate", windows);
         Assert.DoesNotContain("--allow-network", windows);
         Assert.Equal("Y", windows[windows.ToList().IndexOf("-Authorized") + 1]);
         var mac = ScriptPlans.MacArguments("fcs-assessment.sh", answers, true);

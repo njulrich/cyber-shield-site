@@ -141,6 +141,11 @@ public static class ReportWriter
         sb.AppendLine();
         AppendGroup(sb, changes.NewItems, static item => $"{item.Software} - {item.Cve}");
         AppendAccountChanges(sb, changes.Accounts);
+        var extra = VisitSections.Markdown(changes.Sections);
+        if (extra.Length > 0)
+        {
+            sb.AppendLine(extra);
+        }
         return sb.ToString().TrimEnd();
     }
 
@@ -280,6 +285,11 @@ public static class ReportWriter
             item.Result = redactor.Apply(item.Result);
         }
         RedactAccounts(report.Accounts, redactor);
+        RedactFacts(report.Facts, redactor);
+        if (report.Changes?.Sections is not null)
+        {
+            report.Changes.Sections = RedactSections(report.Changes.Sections, redactor);
+        }
         if (report.Changes is null)
         {
             return;
@@ -306,6 +316,61 @@ public static class ReportWriter
                 profile.AccountName = redactor.Apply(profile.AccountName);
             }
         }
+    }
+
+    private static void RedactFacts(VisitFacts? facts, Redactor redactor)
+    {
+        if (facts is null)
+        {
+            return;
+        }
+        foreach (var item in facts.EarlierComputers.Concat(facts.EarlierUsers))
+        {
+            item.Name = redactor.Apply(item.Name);
+            item.Source = redactor.Apply(item.Source);
+        }
+        foreach (var task in facts.Tasks)
+        {
+            task.Name = redactor.Apply(task.Name);
+            task.Reasons = task.Reasons.Select(redactor.Apply).ToList();
+        }
+        foreach (var hit in facts.MalwareHits)
+        {
+            hit.Path = redactor.Apply(hit.Path);
+            hit.Rule = redactor.Apply(hit.Rule);
+        }
+    }
+
+    private static SectionChanges RedactSections(SectionChanges changes, Redactor redactor)
+    {
+        void Map(List<string> lines)
+        {
+            for (var i = 0; i < lines.Count; i++)
+            {
+                lines[i] = redactor.Apply(lines[i]);
+            }
+        }
+        Map(changes.NewTasks);
+        Map(changes.RemovedTasks);
+        Map(changes.TaskVerdictChanges);
+        Map(changes.NewComputers);
+        Map(changes.NewUsers);
+        Map(changes.NewWalletApps);
+        Map(changes.RemovedWalletApps);
+        Map(changes.NewWalletExtensions);
+        Map(changes.RemovedWalletExtensions);
+        Map(changes.HardeningNew);
+        Map(changes.HardeningFixed);
+        Map(changes.ExtensionsAdded);
+        Map(changes.ExtensionsRemoved);
+        Map(changes.ExtensionRiskChanges);
+        Map(changes.MalwareNew);
+        Map(changes.MalwareGone);
+        if (changes.SecretFileCount is not null)
+        {
+            changes.SecretFileCount = redactor.Apply(changes.SecretFileCount);
+        }
+        return changes;
     }
 
     private static void RedactAccounts(DeviceAccounts? accounts, Redactor redactor)

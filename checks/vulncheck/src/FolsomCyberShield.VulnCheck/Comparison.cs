@@ -7,6 +7,7 @@ public sealed class StoredVisit
     public required string DeviceLabel { get; init; }
     public required List<FindingRow> Findings { get; init; }
     public DeviceAccounts? Accounts { get; init; }
+    public VisitFacts? Facts { get; init; }
 }
 
 public static class VisitComparison
@@ -14,7 +15,7 @@ public static class VisitComparison
     public static ChangeSet? Compare(IReadOnlyList<StoredVisit> history, string device, DateTimeOffset currentWhen, IReadOnlyList<FindingRow> current) =>
         Compare(history, device, currentWhen, current, null);
 
-    public static ChangeSet? Compare(IReadOnlyList<StoredVisit> history, string device, DateTimeOffset currentWhen, IReadOnlyList<FindingRow> current, DeviceAccounts? currentAccounts)
+    public static ChangeSet? Compare(IReadOnlyList<StoredVisit> history, string device, DateTimeOffset currentWhen, IReadOnlyList<FindingRow> current, DeviceAccounts? currentAccounts, VisitFacts? currentFacts = null)
     {
         var prior = history
             .Where(visit => visit.DeviceLabel.Equals(device, StringComparison.OrdinalIgnoreCase))
@@ -57,6 +58,7 @@ public static class VisitComparison
         }
 
         changes.Accounts = AccountDiff.Build(device, baseline.Accounts, currentAccounts);
+        changes.Sections = VisitSections.Diff(baseline.Facts, currentFacts);
         return changes;
     }
 
@@ -153,7 +155,8 @@ public static class History
                 FileName = Path.GetFileName(path),
                 DeviceLabel = report.DeviceLabel,
                 Findings = report.Findings ?? new List<FindingRow>(),
-                Accounts = report.Accounts
+                Accounts = report.Accounts,
+                Facts = report.Facts
             });
         }
         return visits;

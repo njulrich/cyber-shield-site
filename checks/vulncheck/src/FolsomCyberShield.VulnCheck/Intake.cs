@@ -49,7 +49,9 @@ public static class Intake
     public const string AuthRefusal =
         "This assessment was not run. Folsom Cyber Shield needs a signed client authorization on file before any check. No report was written.";
 
-    public static IntakeResult Resolve(IntakeRequest request, Func<string, string?>? prompt, DateTimeOffset now)
+    public const string StoppedBeforeReport = "Stopped, no report written.";
+
+    public static IntakeResult Resolve(IntakeRequest request, Func<string, string?>? prompt, DateTimeOffset now, Action<string>? say = null)
     {
         if (!string.IsNullOrWhiteSpace(request.Authorized))
         {
@@ -64,16 +66,16 @@ public static class Intake
             }
         }
 
-        var client = Need(request.ClientName, "Client or company name", prompt, request.NonInteractive);
+        var client = Ask(request.ClientName, "Client or company name", prompt, request.NonInteractive, say, static value => value.Trim(), "A client or company name is required.");
         if (client is null)
         {
-            return IntakeResult.Stop("missing", "A client or company name is required.");
+            return IntakeResult.Stop(request.NonInteractive ? "missing" : "stopped", request.NonInteractive ? "A client or company name is required." : StoppedBeforeReport);
         }
 
-        var contact = Need(request.ContactPerson, "Contact person", prompt, request.NonInteractive);
+        var contact = Ask(request.ContactPerson, "Contact person", prompt, request.NonInteractive, say, static value => value.Trim(), "A contact person is required.");
         if (contact is null)
         {
-            return IntakeResult.Stop("missing", "A contact person is required.");
+            return IntakeResult.Stop(request.NonInteractive ? "missing" : "stopped", request.NonInteractive ? "A contact person is required." : StoppedBeforeReport);
         }
 
         var info = request.ContactInfo?.Trim() ?? "";
@@ -82,32 +84,62 @@ public static class Intake
             info = (prompt("Contact phone or email (optional, Enter to skip)") ?? "").Trim();
         }
 
-        var label = Need(request.DeviceLabel, "Device label (for example PC-1, Laptop-1, or Mac-1)", prompt, request.NonInteractive);
-        if (!SafeNames.ValidLabel(label))
+        var label = Ask(request.DeviceLabel, "Device label (for example PC-1, Laptop-1, or Mac-1)", prompt, request.NonInteractive, say,
+            static value => SafeNames.ValidLabel(value) ? value.Trim() : null,
+            "Device label must be 2-40 letters, numbers, dots, underscores, or hyphens (for example PC-1, Laptop-1, Mac-1).");
+        if (label is null)
         {
-            return IntakeResult.Stop("invalid", "Device label must be 2-40 letters, numbers, dots, underscores, or hyphens (for example PC-1, Laptop-1, Mac-1).");
+            return IntakeResult.Stop(request.NonInteractive ? "invalid" : "stopped", request.NonInteractive ? "Device label must be 2-40 letters, numbers, dots, underscores, or hyphens (for example PC-1, Laptop-1, Mac-1)." : StoppedBeforeReport);
         }
 
-        var who = Need(request.DeviceUser, "Who uses this device", prompt, request.NonInteractive);
+        var who = Ask(request.DeviceUser, "Who uses this device", prompt, request.NonInteractive, say, static value => value.Trim(), "Who uses this device is required.");
         if (who is null)
         {
-            return IntakeResult.Stop("missing", "Who uses this device is required.");
+            return IntakeResult.Stop(request.NonInteractive ? "missing" : "stopped", request.NonInteractive ? "Who uses this device is required." : StoppedBeforeReport);
         }
 
-        var place = SafeNames.Location(request.Location);
-        if (place is null && prompt is not null && !request.NonInteractive && string.IsNullOrWhiteSpace(request.Location))
-        {
-            place = SafeNames.Location(prompt("Location (home, home office, or office)"));
-        }
+        var place = Ask(request.Location, "Location (home, home office, or office)", prompt, request.NonInteractive, say, SafeNames.Location, "Location must be home, home office, or office.");
         if (place is null)
         {
-            return IntakeResult.Stop("invalid", "Location must be home, home office, or office.");
+            return IntakeResult.Stop(request.NonInteractive ? "invalid" : "stopped", request.NonInteractive ? "Location must be home, home office, or office." : StoppedBeforeReport);
         }
 
-        var auth = YesNo(request.Authorized);
-        if (auth is null && prompt is not null && !request.NonInteractive)
+        bool? auth;
+        if (!string.IsNullOrWhiteSpace(request.Authorized))
         {
-            auth = YesNo(prompt("Signed authorization on file? (Y/N)"));
+            auth = YesNo(request.Authorized);
+            if (auth is null)
+            {
+                return IntakeResult.Stop("invalid", "Signed authorization must be Y or N. No check was run.");
+            }
+        }
+        else if (prompt is null || request.NonInteractive)
+        {
+            auth = null;
+        }
+        else
+        {
+            var blanks = 0;
+            auth = null;
+            while (auth is null)
+            {
+                var typed = prompt("Signed authorization on file? (Y/N)");
+                if (string.IsNullOrWhiteSpace(typed))
+                {
+                    blanks++;
+                    if (blanks >= 2)
+                    {
+                        return IntakeResult.Stop("stopped", StoppedBeforeReport);
+                    }
+                    continue;
+                }
+                blanks = 0;
+                auth = YesNo(typed);
+                if (auth is null)
+                {
+                    say?.Invoke("Signed authorization must be Y or N.");
+                }
+            }
         }
         if (auth == false)
         {
@@ -118,10 +150,10 @@ public static class Intake
             return IntakeResult.Stop("invalid", "Signed authorization must be Y or N. No check was run.");
         }
 
-        var concern = Need(request.Concern, "Client's main concern", prompt, request.NonInteractive);
+        var concern = Ask(request.Concern, "Client's main concern", prompt, request.NonInteractive, say, static value => value.Trim(), "The client's main concern is required.");
         if (concern is null)
         {
-            return IntakeResult.Stop("missing", "The client's main concern is required.");
+            return IntakeResult.Stop(request.NonInteractive ? "missing" : "stopped", request.NonInteractive ? "The client's main concern is required." : StoppedBeforeReport);
         }
 
         var tech = request.Technician?.Trim();
@@ -160,18 +192,38 @@ public static class Intake
         });
     }
 
-    private static string? Need(string? current, string promptText, Func<string, string?>? prompt, bool nonInteractive)
+    private static string? Ask(string? current, string promptText, Func<string, string?>? prompt, bool nonInteractive, Action<string>? say, Func<string, string?> accept, string hint)
     {
         if (!string.IsNullOrWhiteSpace(current))
         {
-            return current.Trim();
+            return accept(current);
         }
         if (prompt is null || nonInteractive)
         {
             return null;
         }
-        var typed = prompt(promptText);
-        return string.IsNullOrWhiteSpace(typed) ? null : typed.Trim();
+        var blanks = 0;
+        while (true)
+        {
+            var typed = prompt(promptText);
+            if (string.IsNullOrWhiteSpace(typed))
+            {
+                blanks++;
+                if (blanks >= 2)
+                {
+                    return null;
+                }
+                continue;
+            }
+            blanks = 0;
+            var accepted = accept(typed);
+            if (accepted is null)
+            {
+                say?.Invoke(hint);
+                continue;
+            }
+            return accepted;
+        }
     }
 
     public static bool? YesNo(string? value)
