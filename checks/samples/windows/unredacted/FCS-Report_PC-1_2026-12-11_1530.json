@@ -17,6 +17,8 @@
     "concern": "Browser popups and a slow computer",
     "technician": "Nick Ulrich",
     "generated": "2026-12-11 15:30",
+    "signedInUser": "Jordan",
+    "elevatedAs": "not elevated",
     "elevated": false
   },
   "saveNote": "",
@@ -32,26 +34,24 @@
     "TeamViewer present (installed and running, 15.58.4).",
     "Defender signatures are 12 days old.",
     "BitLocker off on C:.",
-    "Screensaver is not set to require a password.",
     "No backup was evident from File History, OneDrive folder backup, or a backup program. System Restore needs admin to read.",
-    "Visual C++ 2010 redistributables (1 item) is out of support. Software support table copied 2026-12-11.",
-    ".NET 6 runtimes (1 item) is out of support (ended 2024-11-12). Software support table copied 2026-12-11.",
+    "Out-of-support runtimes: Visual C++ 2010, .NET 6 (2 items). Software support table copied 2026-12-11.",
     "Jordan: Signed-in user is a local administrator. A standard daily account is safer.",
     "Jordan: Remote Desktop sign-in from another computer.",
     "Administrator: Built-in Administrator account is enabled.",
     "Administrator: Admin account other than the main user.",
     "Administrator: Password never expires.",
     "OldAdmin: Admin account other than the main user.",
-    "OldAdmin: Enabled but unused for 143 days.",
+    "OldAdmin: Enabled but unused for 144 days.",
     "OldAdmin: Password never expires.",
     "OldAdmin: Added to Administrators.",
-    "NewUser: Created 3 days ago.",
+    "NewUser: Created 4 days ago.",
     "NewUser: 12 failed sign-ins on 2026-12-09.",
     "Guest: Guest account is enabled.",
     "Guest: Enabled but never used.",
     "Profile C:\\Users\\TEMP.HALE-OFFICE is worth a look: temporary profile.",
     "This PC was set up before under another name/account; confirm with the client.",
-    "Task 'A1B2C3D4-E5F6-7890-ABCD-EF1234567890' is worth a look: Task name is only a GUID or random; Target program is missing; Task is for an account that is not on this PC.",
+    "Scheduled tasks worth a look: 1. Details are in the task review section.",
     "Possible wallet secret stored as a plain file: move to the hardware wallet / password manager or offline paper backup.",
     "User Account Control is off."
   ],
@@ -490,7 +490,7 @@
         "sid": "S-1-5-21-1-2-3-1001",
         "rid": 1001,
         "created": null,
-        "lastLogon": "2026-12-11T09:00:00",
+        "lastLogon": "2026-12-12T01:09:00",
         "passwordLastSet": "2024-01-01T00:00:00",
         "passwordNeverExpires": true,
         "passwordExpires": null,
@@ -543,7 +543,7 @@
         "guest": false,
         "reasons": [
           "Admin account other than the main user",
-          "Enabled but unused for 143 days",
+          "Enabled but unused for 144 days",
           "Password never expires",
           "Added to Administrators"
         ],
@@ -565,7 +565,7 @@
         "builtInAdministrator": false,
         "guest": false,
         "reasons": [
-          "Created 3 days ago",
+          "Created 4 days ago",
           "12 failed sign-ins on 2026-12-09"
         ],
         "verdict": "Worth a look"
@@ -884,4 +884,3 @@
     "error": ""
   }
 }
-

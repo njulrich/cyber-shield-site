@@ -38,6 +38,8 @@ function Get-FCSSampleAssessment {
             AuthorizationOnFile = $true
             Concern = 'Browser popups and a slow computer'
             Technician = 'Nick Ulrich'
+            SignedInUser = 'Jordan'
+            ElevatedAs = 'not elevated'
             Elevated = $false
             Generated = '2026-12-11T15:30:00'
             GeneratedText = '2026-12-11 15:30'

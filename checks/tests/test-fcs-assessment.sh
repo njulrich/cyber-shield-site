@@ -212,6 +212,46 @@ sec=$(fcs_wallet_secret_name 'wallet.dat')
 plain=$(fcs_wallet_secret_name 'notes.txt')
 [ -z "$plain" ] && ok 'notes.txt is not a secret name' || bad 'notes.txt matched'
 
+printf '%s\n' 'required prompts and the signed-in user'
+set +e
+stop_out=$(bash -c '
+  source "$1"
+  FCS_NONINTERACTIVE=0
+  FCS_AUTH=Y
+  FCS_CLIENT=Acme
+  FCS_CONTACT=Pat
+  FCS_LABEL=Mac-1
+  FCS_USER=Pat
+  FCS_CONCERN=email
+  FCS_TECH="Nick Ulrich"
+  FCS_INPUT_QUEUE=$(printf "\n\n\n")
+  fcs_resolve_intake
+' bash "$SCRIPT" 2>&1)
+stop_code=$?
+set -e
+[ "$stop_code" -eq 2 ] && printf '%s\n' "$stop_out" | grep -q 'Stopped, no report written.' && ok 'second blank stops' || bad "blank stop code=$stop_code out=$stop_out"
+ok_out=$(bash -c '
+  source "$1"
+  FCS_NONINTERACTIVE=0
+  FCS_AUTH=Y
+  FCS_CLIENT=Acme
+  FCS_CONTACT=Pat
+  FCS_LABEL=Mac-1
+  FCS_USER=Pat
+  FCS_CONCERN=email
+  FCS_TECH="Nick Ulrich"
+  FCS_INPUT_QUEUE=$(printf "\nhom\nhome\n")
+  fcs_resolve_intake
+  printf "LOCATION=%s\n" "$FCS_LOCATION"
+' bash "$SCRIPT" 2>&1)
+printf '%s\n' "$ok_out" | grep -q 'LOCATION=home' && ok 'invalid location does not quit' || bad "location retry: $ok_out"
+SUDO_USER=nick
+fcs_set_target_user
+[ "$FCS_SIGNED_IN" = "nick" ] && ok 'sudo user is the signed-in user' || bad "signed in: $FCS_SIGNED_IN"
+[ "$FCS_TARGET_HOME" = "/Users/nick" ] && ok 'sudo user profile' || bad "home: $FCS_TARGET_HOME"
+unset SUDO_USER
+fcs_set_target_user
+
 printf '%s\n' 'unredacted folder uses the sanitized client name'
 tmp2=$(mktemp -d)
 cp "$SCRIPT" "$tmp2/fcs-assessment.sh"

@@ -18,19 +18,19 @@ Windows (`checks/windows/Invoke-FCSAssessment.ps1`), on Windows PowerShell 5.1 o
 - A flag when Java, Adobe Reader or Acrobat, Chrome, Edge, Firefox, Microsoft 365 or Office, Zoom, or 7-Zip is installed.
 - Password managers (Proton Pass, Bitwarden, 1Password, LastPass, Dashlane, Keeper, KeePass, KeePassXC, NordPass, RoboForm, Enpass). A finding if none is found.
 - Backup: File History, OneDrive folder backup, Windows Backup, common backup programs, and System Restore when an administrator window can read it. A finding if no backup is evident. Zero restore points is reported as `no restore points` and is its own finding.
-- End-of-life software from a table copied on 2026-12-11. .NET dates follow [Microsoft's .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core): .NET 9 ended 2026-11-10, .NET 8 ended 2026-11-10, .NET 7 ended 2024-05-14, and .NET 6 ended 2024-11-12. .NET Framework 4.8 and Visual C++ 2015-2022 are not flagged. Findings name one line per family, and the software section lists the items. Chrome, Edge, and Zoom stay in the software section and are not findings unless a version check marks them outdated.
+- End-of-life software from a table copied on 2026-12-11. .NET dates follow [Microsoft's .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core): .NET 9 ended 2026-11-10, .NET 8 ended 2026-11-10, .NET 7 ended 2024-05-14, and .NET 6 ended 2024-11-12. .NET Framework 4.8 and Visual C++ 2015-2022 are not flagged. .NET Targeting Packs, SDK reference packs, the ASP.NET Diagnostic Pack, and the .NET Host / FX Resolver are developer reference files and are not counted. Only the Runtime, Desktop Runtime, and ASP.NET Core Runtime are. Findings use one line for every out-of-support runtime, and the software section lists the items. Chrome, Edge, and Zoom stay in the software section and are not findings unless a version check marks them outdated.
 - Antivirus (Defender and Security Center), real-time protection, and signature age.
-- Firewall profiles. A default inbound action of NotConfigured is shown as `Block (default)`. BitLocker per drive, local administrators (matched by SID, with enabled and RID), and screen lock.
+- Firewall profiles. A default inbound action of NotConfigured is shown as `Block (default)`. BitLocker per drive, local administrators (matched by SID and by name, including `MicrosoftAccount\name@...`, with enabled and RID filled in), and screen lock. Screen lock counts as configured when `InactivityTimeoutSecs` is 1 to 900 seconds, or the screensaver is on with a password and a timeout of 1 to 900 seconds, or Windows will lock on wake and a display timeout is set.
 - Remote-access tools (AnyDesk, TeamViewer, ScreenConnect or ConnectWise, Splashtop, RustDesk, LogMeIn, VNC, Chrome Remote Desktop).
 - SMBv1, Remote Desktop and Network Level Authentication, Secure Boot, TPM.
 - Startup programs: Run keys, the Startup folders, and scheduled tasks that run at sign-in. Listed only. `desktop.ini` in a Startup folder is skipped.
 - Accounts and sign-ins. Every local account is listed with a verdict of `Looks normal` or `Worth a look`, and a `reasons` list in plain words (for example `Admin account other than the main user`, `Enabled but unused for 143 days`, `Created 3 days ago`, `12 failed sign-ins on 2026-12-09`, `Remote Desktop sign-in from another computer`). The same rules fill the per-account reasons and the Findings list. The wording stays neutral. Administrator membership is matched by SID, so a Microsoft account listed as `MicrosoftAccount\...` or `COMPUTER\name` still lines up with the local user. Last use is the latest of LastLogon, the profile's last use, a loaded profile, and the last successful sign-in for that SID. The signed-in user is never called unused. `Password never expires` is a reason only for an enabled local administrator who is not the person using the PC. It is not a reason for a Microsoft account. Sign-in history (the last 30 days of the Security log) is printed in the report, or `none in last 30 days` when the log was readable and empty. Without an administrator window that part is marked needs admin, and a failed read is written in the log. Service profiles and well-known system SIDs are skipped. Real `C:\Users` profiles are listed, including orphans. A scheduled task whose SID has no current account is `task for a removed account`.
 - Device history: the original Windows install date, earlier in-place upgrade dates from `HKLM\SYSTEM\Setup\Source OS*`, and earlier computer or user names from scheduled-task principals, task authors, and System event 6011 when that log can be read. A finding asks the technician to confirm an earlier name or account with the client.
-- Scheduled task review: every task outside `\Microsoft\Windows\`, with a verdict of `Looks normal` or `Worth a look`. A signed updater from Google, Microsoft, Brave, Adobe, Zoom, or Dell is labeled `updater - keep`.
+- Scheduled task review: every task outside `\Microsoft\Windows\`, with a verdict of `Looks normal` or `Worth a look`. The program path is taken out of quotes, split from its arguments, and `%environment%` names are expanded (including the 64-bit Program Files names when 32-bit PowerShell would point `%ProgramFiles%` at the x86 folder). A bare name is looked up in System32 and on PATH. A COM handler action (a ClassId and no program) is not "missing." A task is for a removed account only when its SID or its Run As name matches neither a local account nor a Microsoft account. A blank Run As is not a removed account. `NT AUTHORITY`, `BUILTIN`, and `NT SERVICE` are not earlier computers, and the current computer and current accounts are not earlier users. Last run `1999-11-30` is printed as `never`. Common result codes are shown in hex with a short meaning (`0x80070002` file not found, `0x41303` never run, `0x41325` queued). A valid Authenticode signature from any publisher, including HP Inc., is `Looks normal` unless another reason remains. A signed updater from Google, Microsoft, Brave, Adobe, Zoom, or Dell is labeled `updater - keep`. Findings has one summary line and a count. The task section keeps the detail. A removed-account task is not also listed a second time.
 - Crypto wallets: installed wallet apps and browser extensions (name and version from `manifest.json` only). Files such as `wallet.dat` are matched by name in Desktop, Documents, Downloads, and OneDrive, two levels deep. Those files are not opened or copied. A redacted copy shows only the count and a `WALLETFILE` placeholder.
 - A "Please confirm with the client" checklist of every enabled account, every earlier computer or user, and every task that is worth a look. The same rows are `confirmations` in the JSON.
-- Security settings in `hardening.items`. Each item has `id`, `name`, `value`, `expected`, `status` (`Good`, `Worth a look`, or `Unknown`), and `why`. Only a short list is copied into Findings: UAC off, Defender tamper protection off, LSA RunAsPPL off, System Integrity Protection off, and Gatekeeper off. SMBv1 and Remote Desktop without NLA stay in the existing findings and are not repeated.
-- Browser extensions in `browserExtensions.extensions`. Each row has `browser`, `profile`, `id`, `name`, `version`, `enabled`, `fromStore`, `installType` (`normal`, `policy`, `sideloaded`, or `dev`), `permissions`, `hostPermissions`, `risk` (`Low`, `Worth a look`, or `High`), `reasons`, and `walletExtension`. Findings has one summary line for the high and worth-a-look counts.
+- Security settings in `hardening.items`. Each item has `id`, `name`, `value`, `expected`, `status` (`Good`, `Worth a look`, or `Unknown`), and `why`. System Integrity Protection and Gatekeeper are Mac checks and are not printed on Windows. A registry value that is simply not set is reported as the Windows default, not as Unknown: PowerShell script block logging and module logging default to off (`Worth a look`), AutoRun defaults to allowing some drives (`Worth a look`), and SmartScreen defaults to on (`Good`) after the policy, Explorer, and app-and-browser values are all absent. The Guest account uses `Get-LocalUser`. Unknown is kept for a real read error. Only a short list is copied into Findings: UAC off, Defender tamper protection off, and LSA RunAsPPL off, plus the logging and AutoRun defaults when they are off. SMBv1 and Remote Desktop without NLA stay in the existing findings and are not repeated.
+- Browser extensions in `browserExtensions.extensions`. Profiles are `Default` and `Profile N`. Guest profiles are skipped. Preferences and Secure Preferences are read, and if those cannot be parsed the extension folder `manifest.json` files are read directly. Each row has `browser`, `profile`, `id`, `name`, `version`, `enabled`, `fromStore`, `installType` (`normal`, `policy`, `sideloaded`, or `dev`), `permissions`, `hostPermissions`, `risk` (`Low`, `Worth a look`, or `High`), `reasons`, and `walletExtension`. Findings has one summary line for the high and worth-a-look counts. A check that errors says `Could not be checked (error)` and does not say `none found`.
 - An optional malware scan, off unless you pass `-MalwareScan` or `--malware-scan`. It runs Loki-RS from the USB `Tools` folder if that file is already there. It does not download the scanner. See `checks/Tools/README.md`. Results are `malwareScan`: `ran`, `tool`, `toolVersion`, `rulesVersion`, `scannedPaths`, `durationSec`, `hits` (`path`, `rule`, `score`, `level`), and `error`.
 
 Mac (`checks/mac/fcs-assessment.sh`), on the Mac's own bash or zsh. Nothing is installed.
@@ -47,7 +47,26 @@ Mac (`checks/mac/fcs-assessment.sh`), on the Mac's own bash or zsh. Nothing is i
 - Remote-access tools, login items, LaunchAgents, and LaunchDaemons. Listed only. They are not loaded or unloaded.
 - Sharing: Screen Sharing, File Sharing, Remote Login (SSH), Remote Management, Internet Sharing, Bluetooth Sharing, and AirDrop when that setting can be read.
 
-BitLocker, Secure Boot, TPM, and sign-in history need an administrator PowerShell window. Before the questions, an interactive window that is not already elevated asks `Restart as administrator? (Y/N)`. Yes opens the same script with `powershell.exe -Verb RunAs`. That relaunch does not change settings. If User Account Control is cancelled, the script says so and continues. No, `-NoElevate`, and `-NonInteractive` skip the prompt. The report header and the log record whether the window was elevated. Checks that cannot be read are `needs admin` and do not become a finding that the feature is off or missing. A failed check is never fatal.
+BitLocker, Secure Boot, TPM, and sign-in history need an administrator PowerShell window. The script asks the intake questions first, then elevates. An interactive window that is not already elevated asks `Restart as administrator? (Y/N)`. Yes opens the same script with `powershell.exe -Verb RunAs`, waits, and returns that window's exit code. A caller that passes `-NonInteractive` and is not elevated does the same relaunch without asking, so `fcs-vulncheck.exe` gets the elevated report. `-NoElevate` stays in the current window. If User Account Control is cancelled, an interactive run says so and continues; a non-interactive run stops and does not write a report. The relaunch quotes paths that contain spaces and forwards every answer plus `-ReportRoot` when that folder was set.
+
+Per-user checks (browser extensions, wallets, the user's Run keys, the Startup folder, OneDrive backup, File History, and user tasks) use the person signed in at the keyboard, not the account typed into User Account Control. The header records `User signed in` and `Elevated as`. On a Mac started with sudo, those checks use `SUDO_USER` and that user's home, not root. Sudo is not used to change settings.
+
+A 32-bit PowerShell window on 64-bit Windows relaunches `%WINDIR%\SysNative\WindowsPowerShell\v1.0\powershell.exe` and waits. If that host cannot be started, the script stops and tells you to open the 64-bit Windows PowerShell. It does not continue under the 32-bit registry view.
+
+Checks that cannot be read are `needs admin` and do not become a finding that the feature is off or missing. A failed check is never fatal.
+
+### Caller contract
+
+`fcs-vulncheck.exe` can start the Windows script. The contract is:
+
+- Pass the intake answers as parameters (`-ClientName`, `-ContactPerson`, `-ContactInfo`, `-DeviceLabel`, `-DeviceUser`, `-Location`, `-Authorized`, `-Concern`, `-Technician`). `-Authorized Y` is required or the script stops before any check.
+- `-ReportRoot` sets the folder that contains `Reports\...`. Example: `-ReportRoot "D:\Folsom Cyber Shield\Windows"`. Paths with spaces are quoted when the script relaunches itself.
+- `-NoElevate` runs in the current window even when it is not an administrator.
+- Without `-NoElevate`, a window that is not elevated relaunches itself elevated, waits, and exits with the elevated window's code. The first window does not also write a report.
+- `-NonInteractive` does not ask questions. Combined with a missing required answer, it exits 2. Combined with a complete answer set and a window that is not elevated, it relaunches elevated and waits.
+- Exit 0: a report was written. The last stdout line is `REPORT_JSON=<full path to the .json file>`.
+- Exit 2: stopped, and no report was written. That covers authorization N, two blank answers in a row, a non-Windows host, a 64-bit relaunch that could not start, and a non-interactive elevation that User Account Control refused.
+- The parent returns the child's exit code after an elevated or 64-bit relaunch.
 
 ## What it does not do
 
@@ -69,7 +88,9 @@ You can type these, or pass them as parameters so a test does not have to type. 
 8. The client's main concern
 9. Technician name. Press Enter for `Nick Ulrich`.
 
-The answers are the header of the `.txt` and the `.json`. A `.log` of every check, including errors, is written with them.
+On a required question, a blank Enter asks again. A second blank Enter in a row stops with `Stopped, no report written.` and does not write a report. An answer that is not blank but is not valid (for example `hom` for the location) shows the hint and asks again. That does not count toward the two blanks. The optional phone or email, and the technician name, still accept one Enter to skip or to keep the default. The same rule is in the Mac script.
+
+The answers are the header of the `.txt` and the `.json`, with `User signed in` and `Elevated as`. A `.log` of every check, including errors, is written with them.
 
 ## Where the report is saved
 
@@ -127,7 +148,7 @@ certutil -hashfile Invoke-FCSAssessment.ps1 SHA256
 The SHA256 value must be:
 
 ```text
-4bd5ccef092eb0365d623d3508d4f6f6702a5cbce20032b5f6bfce7d50eb6387
+09bf9e0787fb3103b487e4c51b9be59dc322cbb3343afe6bf4f5e7c680bf3a9f
 ```
 
 That is the `windows/Invoke-FCSAssessment.ps1` line in `checks/SHA256SUMS`. If it does not match, do not run the file.
@@ -163,7 +184,7 @@ shasum -a 256 fcs-assessment.sh
 The SHA256 value must be:
 
 ```text
-fead643201756344e3681de9cd272515bb4a2e9007bee6e2e139149d1fe8eee4
+47474e978687260a1353bd30f85c1b1f66f3530476130bb33359e3bfb227ffb3
 ```
 
 That is the `mac/fcs-assessment.sh` line in `checks/SHA256SUMS`.
