@@ -67,6 +67,7 @@ Checks that cannot be read are `needs admin` and do not become a finding that th
 - Exit 0: a report was written. The last stdout line is `REPORT_JSON=<full path to the .json file>`.
 - Exit 2: stopped, and no report was written. That covers authorization N, two blank answers in a row, a non-Windows host, a 64-bit relaunch that could not start, and a non-interactive elevation that User Account Control refused.
 - The parent returns the child's exit code after an elevated or 64-bit relaunch.
+- Network queries stay off unless you pass `-AllowNetwork`. `-NoNetwork` still works from `powershell -File` and accepts `true`, `false`, `$true`, `$false`, `1`, or `0`. The relaunch writes `-NoNetwork true` or `-NoNetwork false` as a separate word. It does not write `-NoNetwork:$true`, which `-File` cannot bind.
 
 ## What it does not do
 
@@ -148,7 +149,7 @@ certutil -hashfile Invoke-FCSAssessment.ps1 SHA256
 The SHA256 value must be:
 
 ```text
-09bf9e0787fb3103b487e4c51b9be59dc322cbb3343afe6bf4f5e7c680bf3a9f
+0df9c546252403bfe64387169c3b0047459b7c6c4af0c0fdc67966a23d3bd9dc
 ```
 
 That is the `windows/Invoke-FCSAssessment.ps1` line in `checks/SHA256SUMS`. If it does not match, do not run the file.
@@ -170,7 +171,7 @@ powershell -ExecutionPolicy Bypass -File .\Invoke-FCSAssessment.ps1 -Redact
 A live Windows Update list and `winget list` (still no install, and the report is still not uploaded):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\Invoke-FCSAssessment.ps1 -NoNetwork:$false
+powershell -ExecutionPolicy Bypass -File .\Invoke-FCSAssessment.ps1 -AllowNetwork
 ```
 
 ### Mac
