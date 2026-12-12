@@ -1,0 +1,190 @@
+{
+  "schema": "folsom-cyber-shield.vulncheck.v1",
+  "disclaimer": "This is a version and configuration check, not a full vulnerability scan.",
+  "readOnly": true,
+  "sample": true,
+  "redacted": true,
+  "deviceLabel": "PC-1",
+  "generated": "2026-12-11 15:30",
+  "header": {
+    "deviceLabel": "PC-1",
+    "generated": "2026-12-11 15:30"
+  },
+  "feedNote": "Vulnerability data came from recorded fixtures (CISA KEV, NVD CVE API 2.0, and endoflife.date shapes). No live network lookup was made. No API key is written in this report.",
+  "checked": [
+    {
+      "software": "Windows 11 23H2 10.0.22631.6199",
+      "result": "matching CVE"
+    },
+    {
+      "software": "Java 8.0.4210.10",
+      "result": "verify"
+    },
+    {
+      "software": "Adobe Acrobat Reader 24.002.20857",
+      "result": "matching CVE"
+    },
+    {
+      "software": "Google Chrome 131.0.6778.204",
+      "result": "matching CVE"
+    },
+    {
+      "software": "Microsoft Edge 131.0.2903.112",
+      "result": "no matching CVE in the feed"
+    },
+    {
+      "software": "Mozilla Firefox 133.0",
+      "result": "no matching CVE in the feed"
+    },
+    {
+      "software": "Microsoft 365 16.0.18227.20162",
+      "result": "verify"
+    },
+    {
+      "software": "Zoom 6.2.3",
+      "result": "no matching CVE in the feed"
+    },
+    {
+      "software": "7-Zip 24.08",
+      "result": "matching CVE"
+    },
+    {
+      "software": "TeamViewer 15.58.4",
+      "result": "no matching CVE in the feed"
+    }
+  ],
+  "findings": [
+    {
+      "finding": "Windows 11 23H2 10.0.22631.6199 matches 1 listed vulnerability entry: CVE-2024-99940.",
+      "device": "PC-1",
+      "software": "Windows 11 23H2 10.0.22631.6199",
+      "cveDisplay": "CVE-2024-99940",
+      "kev": "no",
+      "severity": "High",
+      "why": "The installed version falls in the affected range published for CVE-2024-99940. The highest severity in that list is High.",
+      "fix": "Update Windows 11 23H2 to the current version from the vendor, then confirm the version changed. This tool does not install updates.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "Windows 11 23H2 is past its end of updates (2025-11-11).",
+      "device": "PC-1",
+      "software": "Windows 11 23H2 10.0.22631.6199",
+      "cveDisplay": "n/a",
+      "kev": "no",
+      "severity": "High",
+      "why": "The vendor is no longer publishing fixes for this release, so newly found holes stay open. The end date used here is 2025-11-11.",
+      "fix": "Move to a version that is still in support. This check cannot see paid Extended Security Updates.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "Java 8.0.4210.10 needs a manual check. The version or the CPE match is not certain.",
+      "device": "PC-1",
+      "software": "Java 8.0.4210.10",
+      "cveDisplay": "verify",
+      "kev": "verify",
+      "severity": "verify",
+      "why": "Java\u0027s version can be written several ways (8 Update 421, 1.8, or 8.0), so the CPE is not certain.",
+      "fix": "Confirm the exact product and version on the vendor\u0027s security page before deciding. This tool does not install updates.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "Adobe Acrobat Reader 24.002.20857 matches 1 listed vulnerability entry: CVE-2024-99910.",
+      "device": "PC-1",
+      "software": "Adobe Acrobat Reader 24.002.20857",
+      "cveDisplay": "CVE-2024-99910",
+      "kev": "no",
+      "severity": "Medium",
+      "why": "The installed version falls in the affected range published for CVE-2024-99910. The highest severity in that list is Medium.",
+      "fix": "Update Adobe Acrobat Reader to the current version from the vendor, then confirm the version changed. This tool does not install updates.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "Google Chrome 131.0.6778.204 matches 1 listed vulnerability entry: CVE-2024-99901.",
+      "device": "PC-1",
+      "software": "Google Chrome 131.0.6778.204",
+      "cveDisplay": "CVE-2024-99901",
+      "kev": "yes",
+      "severity": "High",
+      "why": "CISA lists this as a known exploited vulnerability. It has been used in real attacks, so it should be patched first.",
+      "fix": "Update Google Chrome to the current version from the vendor, then confirm the version changed. This tool does not install updates.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "Microsoft 365 16.0.18227.20162 needs a manual check. The version or the CPE match is not certain.",
+      "device": "PC-1",
+      "software": "Microsoft 365 16.0.18227.20162",
+      "cveDisplay": "verify",
+      "kev": "verify",
+      "severity": "verify",
+      "why": "Microsoft 365 and Office share version numbers that do not map cleanly to one CPE.",
+      "fix": "Confirm the exact product and version on the vendor\u0027s security page before deciding. This tool does not install updates.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "7-Zip 24.08 matches 1 listed vulnerability entry: CVE-2024-99930.",
+      "device": "PC-1",
+      "software": "7-Zip 24.08",
+      "cveDisplay": "CVE-2024-99930",
+      "kev": "no",
+      "severity": "Low",
+      "why": "The installed version falls in the affected range published for CVE-2024-99930. The highest severity in that list is Low.",
+      "fix": "Update 7-Zip to the current version from the vendor, then confirm the version changed. This tool does not install updates.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "There are 2 pending Windows updates (offline list).",
+      "device": "PC-1",
+      "software": "Windows Update (2 pending)",
+      "cveDisplay": "n/a",
+      "kev": "no",
+      "severity": "Medium",
+      "why": "Updates are waiting on this PC. Some waiting updates close security holes.",
+      "fix": "Review the list with the client and install the updates they approve. This tool does not download or install them.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "Defender signatures are 12 days old.",
+      "device": "PC-1",
+      "software": "Microsoft Defender signatures (12 days old)",
+      "cveDisplay": "n/a",
+      "kev": "no",
+      "severity": "Medium",
+      "why": "Defender\u0027s virus list is old, so it can miss newer threats.",
+      "fix": "Open Windows Security and check for protection updates. This tool does not start a scan or change Defender.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "BitLocker off on C:.",
+      "device": "PC-1",
+      "software": "BitLocker on C: (Off)",
+      "cveDisplay": "n/a",
+      "kev": "no",
+      "severity": "High",
+      "why": "If the computer is lost or stolen, the files on this drive can be read.",
+      "fix": "Turn on BitLocker (device encryption) and keep the recovery key somewhere the client can get to it later.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "Screensaver is not set to require a password.",
+      "device": "PC-1",
+      "software": "Screensaver (no password)",
+      "cveDisplay": "n/a",
+      "kev": "no",
+      "severity": "Medium",
+      "why": "Someone at the keyboard can open the computer after the screensaver starts.",
+      "fix": "Set the screensaver to require a password, or require sign-in after a short idle time.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "TeamViewer is installed and running.",
+      "device": "PC-1",
+      "software": "TeamViewer 15.58.4 (installed and running)",
+      "cveDisplay": "n/a",
+      "kev": "no",
+      "severity": "High",
+      "why": "This program can let someone else use the computer from another location.",
+      "fix": "If the client does not use it, uninstall it. If they do, close it when the visit is over and use a strong password.",
+      "clientApproved": ""
+    }
+  ]
+}

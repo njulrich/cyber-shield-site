@@ -1,0 +1,28 @@
+{
+  "resultsPerPage": 1,
+  "startIndex": 0,
+  "totalResults": 1,
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2024-99920",
+        "metrics": { "cvssMetricV31": [{ "cvssData": { "baseScore": 8.8, "baseSeverity": "HIGH" } }] },
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:mozilla:firefox:*:*:*:*:*:*:*:*",
+                    "versionEndExcluding": "133.0"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

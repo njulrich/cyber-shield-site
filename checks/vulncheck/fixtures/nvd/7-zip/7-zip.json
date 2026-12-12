@@ -1,0 +1,29 @@
+{
+  "resultsPerPage": 1,
+  "startIndex": 0,
+  "totalResults": 1,
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2024-99930",
+        "metrics": { "cvssMetricV31": [{ "cvssData": { "baseScore": 3.3, "baseSeverity": "LOW" } }] },
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:7-zip:7-zip:*:*:*:*:*:*:*:*",
+                    "versionStartIncluding": "24.00",
+                    "versionEndExcluding": "24.09"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

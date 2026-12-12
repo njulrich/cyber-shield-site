@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Folsom Cyber Shield version and configuration check</title>
+<style>body{font-family:Segoe UI,Helvetica,Arial,sans-serif;margin:2rem;color:#1a1a1a;line-height:1.4}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:.4rem;vertical-align:top;text-align:left}th{background:#f4f4f4}.note{background:#fff8e8;padding:.8rem}</style>
+</head><body>
+<h1>Folsom Cyber Shield version and configuration check</h1>
+<p class="note">This is a version and configuration check, not a full vulnerability scan.</p>
+<p>Nothing was changed on this computer. Nothing was installed, and no setting was turned on or off.</p>
+<p>SAMPLE. The collection file was marked as sample data, not a live computer.</p>
+<h2>Changes since last visit</h2>
+<p>Compared with FCS-Vuln_PC-1_2026-11-01_0900.json from 2026-11-01.</p>
+<h3>Fixed</h3><ul>
+<li>Mozilla Firefox 132.0 - CVE-2024-88888</li>
+</ul>
+<h3>Still open</h3><ul>
+<li>Adobe Acrobat Reader 24.002.20857 - CVE-2024-99910 - open since 2026-11-01 (40 days)</li>
+<li>BitLocker on C: (Off) - n/a - open since 2026-10-01 (71 days)</li>
+</ul>
+<h3>New</h3><ul>
+<li>7-Zip 24.08 - CVE-2024-99930</li>
+<li>Google Chrome 131.0.6778.204 - CVE-2024-99901</li>
+<li>Java 8.0.4210.10 - verify</li>
+<li>Microsoft 365 16.0.18227.20162 - verify</li>
+<li>Microsoft Defender signatures (12 days old) - n/a</li>
+<li>Screensaver (no password) - n/a</li>
+<li>TeamViewer 15.58.4 (installed and running) - n/a</li>
+<li>Windows 11 23H2 10.0.22631.6199 - CVE-2024-99940</li>
+<li>Windows 11 23H2 10.0.22631.6199 - n/a</li>
+<li>Windows Update (2 pending) - n/a</li>
+</ul>
+
+<h2>Visit</h2><table>
+<tr><th>Client</th><td>Hale Family Workshop</td></tr>
+<tr><th>Contact</th><td>Jordan Hale</td></tr>
+<tr><th>Phone or email</th><td>916-555-0142</td></tr>
+<tr><th>Device</th><td>PC-1</td></tr>
+<tr><th>Who uses it</th><td>Sam Rivera</td></tr>
+<tr><th>Location</th><td>home office</td></tr>
+<tr><th>Signed authorization on file</th><td>Yes</td></tr>
+<tr><th>Main concern</th><td>Browser popups and a slow computer</td></tr>
+<tr><th>Technician</th><td>Nick Ulrich</td></tr>
+<tr><th>Date</th><td>2026-12-11 15:30</td></tr>
+</table>
+<p>Vulnerability data came from recorded fixtures (CISA KEV, NVD CVE API 2.0, and endoflife.date shapes). No live network lookup was made. No API key is written in this report.</p>
+<h2>What was checked</h2><ul>
+<li>Windows 11 23H2 10.0.22631.6199: matching CVE</li>
+<li>Java 8.0.4210.10: verify</li>
+<li>Adobe Acrobat Reader 24.002.20857: matching CVE</li>
+<li>Google Chrome 131.0.6778.204: matching CVE</li>
+<li>Microsoft Edge 131.0.2903.112: no matching CVE in the feed</li>
+<li>Mozilla Firefox 133.0: no matching CVE in the feed</li>
+<li>Microsoft 365 16.0.18227.20162: verify</li>
+<li>Zoom 6.2.3: no matching CVE in the feed</li>
+<li>7-Zip 24.08: matching CVE</li>
+<li>TeamViewer 15.58.4: no matching CVE in the feed</li>
+</ul>
+<h2>Findings</h2><table><thead><tr>
+<th>Finding</th>
+<th>Device</th>
+<th>Software/Setting and version</th>
+<th>CVE(s) or &#39;verify&#39;</th>
+<th>In CISA KEV? (yes/no/verify)</th>
+<th>Severity</th>
+<th>Why it matters</th>
+<th>Recommended fix (plain English)</th>
+<th>Client approved (Y/N)</th>
+</tr></thead><tbody>
+<tr><td>Windows 11 23H2 10.0.22631.6199 matches 1 listed vulnerability entry: CVE-2024-99940.</td><td>PC-1</td><td>Windows 11 23H2 10.0.22631.6199</td><td>CVE-2024-99940</td><td>no</td><td>High</td><td>The installed version falls in the affected range published for CVE-2024-99940. The highest severity in that list is High.</td><td>Update Windows 11 23H2 to the current version from the vendor, then confirm the version changed. This tool does not install updates.</td><td></td></tr>
+<tr><td>Windows 11 23H2 is past its end of updates (2025-11-11).</td><td>PC-1</td><td>Windows 11 23H2 10.0.22631.6199</td><td>n/a</td><td>no</td><td>High</td><td>The vendor is no longer publishing fixes for this release, so newly found holes stay open. The end date used here is 2025-11-11.</td><td>Move to a version that is still in support. This check cannot see paid Extended Security Updates.</td><td></td></tr>
+<tr><td>Java 8.0.4210.10 needs a manual check. The version or the CPE match is not certain.</td><td>PC-1</td><td>Java 8.0.4210.10</td><td>verify</td><td>verify</td><td>verify</td><td>Java&#39;s version can be written several ways (8 Update 421, 1.8, or 8.0), so the CPE is not certain.</td><td>Confirm the exact product and version on the vendor&#39;s security page before deciding. This tool does not install updates.</td><td></td></tr>
+<tr><td>Adobe Acrobat Reader 24.002.20857 matches 1 listed vulnerability entry: CVE-2024-99910.</td><td>PC-1</td><td>Adobe Acrobat Reader 24.002.20857</td><td>CVE-2024-99910</td><td>no</td><td>Medium</td><td>The installed version falls in the affected range published for CVE-2024-99910. The highest severity in that list is Medium.</td><td>Update Adobe Acrobat Reader to the current version from the vendor, then confirm the version changed. This tool does not install updates.</td><td></td></tr>
+<tr><td>Google Chrome 131.0.6778.204 matches 1 listed vulnerability entry: CVE-2024-99901.</td><td>PC-1</td><td>Google Chrome 131.0.6778.204</td><td>CVE-2024-99901</td><td>yes</td><td>High</td><td>CISA lists this as a known exploited vulnerability. It has been used in real attacks, so it should be patched first.</td><td>Update Google Chrome to the current version from the vendor, then confirm the version changed. This tool does not install updates.</td><td></td></tr>
+<tr><td>Microsoft 365 16.0.18227.20162 needs a manual check. The version or the CPE match is not certain.</td><td>PC-1</td><td>Microsoft 365 16.0.18227.20162</td><td>verify</td><td>verify</td><td>verify</td><td>Microsoft 365 and Office share version numbers that do not map cleanly to one CPE.</td><td>Confirm the exact product and version on the vendor&#39;s security page before deciding. This tool does not install updates.</td><td></td></tr>
+<tr><td>7-Zip 24.08 matches 1 listed vulnerability entry: CVE-2024-99930.</td><td>PC-1</td><td>7-Zip 24.08</td><td>CVE-2024-99930</td><td>no</td><td>Low</td><td>The installed version falls in the affected range published for CVE-2024-99930. The highest severity in that list is Low.</td><td>Update 7-Zip to the current version from the vendor, then confirm the version changed. This tool does not install updates.</td><td></td></tr>
+<tr><td>There are 2 pending Windows updates (offline list).</td><td>PC-1</td><td>Windows Update (2 pending)</td><td>n/a</td><td>no</td><td>Medium</td><td>Updates are waiting on this PC. Some waiting updates close security holes.</td><td>Review the list with the client and install the updates they approve. This tool does not download or install them.</td><td></td></tr>
+<tr><td>Defender signatures are 12 days old.</td><td>PC-1</td><td>Microsoft Defender signatures (12 days old)</td><td>n/a</td><td>no</td><td>Medium</td><td>Defender&#39;s virus list is old, so it can miss newer threats.</td><td>Open Windows Security and check for protection updates. This tool does not start a scan or change Defender.</td><td></td></tr>
+<tr><td>BitLocker off on C:.</td><td>PC-1</td><td>BitLocker on C: (Off)</td><td>n/a</td><td>no</td><td>High</td><td>If the computer is lost or stolen, the files on this drive can be read.</td><td>Turn on BitLocker (device encryption) and keep the recovery key somewhere the client can get to it later.</td><td></td></tr>
+<tr><td>Screensaver is not set to require a password.</td><td>PC-1</td><td>Screensaver (no password)</td><td>n/a</td><td>no</td><td>Medium</td><td>Someone at the keyboard can open the computer after the screensaver starts.</td><td>Set the screensaver to require a password, or require sign-in after a short idle time.</td><td></td></tr>
+<tr><td>TeamViewer is installed and running.</td><td>PC-1</td><td>TeamViewer 15.58.4 (installed and running)</td><td>n/a</td><td>no</td><td>High</td><td>This program can let someone else use the computer from another location.</td><td>If the client does not use it, uninstall it. If they do, close it when the visit is over and use a strong password.</td><td></td></tr>
+</tbody></table>
+<p class="note">This is a version and configuration check, not a full vulnerability scan.</p>
+</body></html>

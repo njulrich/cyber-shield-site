@@ -1,0 +1,38 @@
+{
+  "schema": "folsom-cyber-shield.vulncheck.v1",
+  "disclaimer": "This is a version and configuration check, not a full vulnerability scan.",
+  "readOnly": true,
+  "sample": true,
+  "redacted": false,
+  "deviceLabel": "PC-1",
+  "generated": "2026-10-01 09:00",
+  "header": {
+    "deviceLabel": "PC-1",
+    "generated": "2026-10-01 09:00"
+  },
+  "feedNote": "Earlier sample visit.",
+  "findings": [
+    {
+      "finding": "BitLocker is off on C:.",
+      "device": "PC-1",
+      "software": "BitLocker on C: (Off)",
+      "cveDisplay": "n/a",
+      "kev": "no",
+      "severity": "High",
+      "why": "BitLocker is off on C:.",
+      "fix": "See the later visit.",
+      "clientApproved": ""
+    },
+    {
+      "finding": "Mozilla Firefox 132.0 matched a listed vulnerability that is gone on the later visit.",
+      "device": "PC-1",
+      "software": "Mozilla Firefox 132.0",
+      "cveDisplay": "CVE-2024-88888",
+      "kev": "no",
+      "severity": "High",
+      "why": "Mozilla Firefox 132.0 matched a listed vulnerability that is gone on the later visit.",
+      "fix": "See the later visit.",
+      "clientApproved": ""
+    }
+  ]
+}
