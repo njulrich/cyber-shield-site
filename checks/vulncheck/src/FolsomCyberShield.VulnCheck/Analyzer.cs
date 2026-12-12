@@ -33,7 +33,7 @@ public static class Analyzer
             DeviceLabel = answers.DeviceLabel,
             Generated = answers.GeneratedText,
             FeedNote = feedNote,
-            Header = Header(answers, redact),
+            Header = Header(answers, redact, picture),
             Checked = checkedItems,
             Findings = rows
         };
@@ -186,7 +186,7 @@ public static class Analyzer
             "Move to a version that is still in support. This check cannot see paid Extended Security Updates.");
     }
 
-    public static Dictionary<string, string> Header(VisitAnswers answers, bool redact)
+    public static Dictionary<string, string> Header(VisitAnswers answers, bool redact, DevicePicture? picture = null)
     {
         if (redact)
         {
@@ -196,7 +196,7 @@ public static class Analyzer
                 ["generated"] = answers.GeneratedText
             };
         }
-        return new Dictionary<string, string>
+        var header = new Dictionary<string, string>
         {
             ["clientName"] = answers.ClientName,
             ["contactPerson"] = answers.ContactPerson,
@@ -209,6 +209,15 @@ public static class Analyzer
             ["technician"] = answers.Technician,
             ["generated"] = answers.GeneratedText
         };
+        if (!string.IsNullOrWhiteSpace(picture?.SignedInUser))
+        {
+            header["signedInUser"] = picture.SignedInUser;
+        }
+        if (!string.IsNullOrWhiteSpace(picture?.ElevatedAs))
+        {
+            header["elevatedAs"] = picture.ElevatedAs;
+        }
+        return header;
     }
 
     public static IEnumerable<string> ForbiddenTokens(VisitAnswers answers, DevicePicture picture)

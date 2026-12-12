@@ -48,8 +48,6 @@ public static class ScriptPlans
     public const string NeedsAdminNote =
         "Running without administrator rights. BitLocker, Secure Boot, TPM, and sign-in history will be marked needs admin.";
 
-    public static string QuotePowerShell(string text) => "'" + (text ?? "").Replace("'", "''") + "'";
-
     public static string QuoteCmd(string text) => "\"" + (text ?? "").Replace("\"", "\\\"") + "\"";
 
     public static string Powershell64(string? windir, bool is64BitOperatingSystem, bool is64BitProcess)
@@ -59,7 +57,7 @@ public static class ScriptPlans
         return root + @"\System32\WindowsPowerShell\v1.0\powershell.exe".Replace("System32", folder, StringComparison.Ordinal);
     }
 
-    public static IReadOnlyList<string> WindowsArguments(string scriptPath, VisitAnswers answers, bool redact, bool noElevate)
+    public static IReadOnlyList<string> WindowsArguments(string scriptPath, VisitAnswers answers, bool redact, bool noElevate, string reportRoot)
     {
         var args = new List<string>
         {
@@ -74,7 +72,8 @@ public static class ScriptPlans
             "-Authorized", "Y",
             "-NoNetwork:$true",
             "-Concern", answers.Concern,
-            "-Technician", answers.Technician
+            "-Technician", answers.Technician,
+            "-ReportRoot", reportRoot
         };
         if (noElevate)
         {
@@ -87,33 +86,51 @@ public static class ScriptPlans
         return args;
     }
 
-    public static string WindowsRunnerScript(string powershellPath, string scriptPath, VisitAnswers answers, bool redact, bool noElevate, string logPath)
+    public static CollectResult Interpret(int exitCode, string output, Func<string, string> requireInside, Func<string, bool> exists)
     {
-        var call = new StringBuilder();
-        call.Append("& ").Append(QuotePowerShell(scriptPath));
-        call.Append(" -NonInteractive");
-        call.Append(" -ClientName ").Append(QuotePowerShell(answers.ClientName));
-        call.Append(" -ContactPerson ").Append(QuotePowerShell(answers.ContactPerson));
-        call.Append(" -ContactInfo ").Append(QuotePowerShell(answers.ContactInfo));
-        call.Append(" -DeviceLabel ").Append(QuotePowerShell(answers.DeviceLabel));
-        call.Append(" -DeviceUser ").Append(QuotePowerShell(answers.DeviceUser));
-        call.Append(" -Location ").Append(QuotePowerShell(answers.Location));
-        call.Append(" -Authorized 'Y'");
-        call.Append(" -NoNetwork:$true");
-        call.Append(" -Concern ").Append(QuotePowerShell(answers.Concern));
-        call.Append(" -Technician ").Append(QuotePowerShell(answers.Technician));
-        if (noElevate)
+        if (exitCode == 2)
         {
-            call.Append(" -NoElevate");
+            return new CollectResult { Ok = false, Code = 2, Message = Intake.StoppedBeforeReport, Output = output };
         }
-        if (redact)
+        var reported = ReadReportJson(output);
+        if (exitCode != 0 || string.IsNullOrWhiteSpace(reported))
         {
-            call.Append(" -Redact");
+            var tail = Tail(output);
+            var message = exitCode == 0
+                ? "The collection script finished without a REPORT_JSON line. No report was used."
+                : "The collection script stopped before it wrote a report. Nothing from off the stick was used.";
+            if (tail.Length > 0)
+            {
+                message += "\n" + tail;
+            }
+            return new CollectResult { Ok = false, Code = exitCode == 0 ? 1 : exitCode, Message = message, Output = output };
         }
-        return "$ErrorActionPreference = 'Continue'\r\n" +
-               "& " + QuotePowerShell(powershellPath) + " -NoProfile -ExecutionPolicy Bypass -Command " +
-               QuotePowerShell(call + " *>&1 | Tee-Object -FilePath " + QuotePowerShell(logPath) + "; exit $LASTEXITCODE") +
-               "\r\nexit $LASTEXITCODE\r\n";
+        string full;
+        try
+        {
+            full = requireInside(reported);
+        }
+        catch (InvalidOperationException)
+        {
+            return new CollectResult
+            {
+                Ok = false,
+                Code = 1,
+                Message = "The collection script named a report outside the USB stick. That file was not used.\n" + Tail(output),
+                Output = output
+            };
+        }
+        if (!exists(full))
+        {
+            return new CollectResult
+            {
+                Ok = false,
+                Code = 1,
+                Message = "The collection script named a report that is not on the stick.\n" + Tail(output),
+                Output = output
+            };
+        }
+        return new CollectResult { Ok = true, JsonPath = full, Output = output };
     }
 
     public static string? ReadReportJson(string? text)
@@ -221,68 +238,39 @@ public static class ScriptCollector
             return Fail(2, "The collection script is not on the USB stick, or that folder cannot be written. The check was not started.");
         }
 
-        var started = DateTime.UtcNow.AddSeconds(-2);
         var windows = OperatingSystem.IsWindows();
         if (windows && !elevate)
         {
             say?.Invoke(ScriptPlans.NeedsAdminNote);
         }
 
-        ProcessStartInfo start;
-        string? logRelative = null;
-        if (windows && elevate)
+        var start = new ProcessStartInfo
         {
-            var powershell = ScriptPlans.Powershell64(
+            WorkingDirectory = scriptDir,
+            UseShellExecute = false
+        };
+        if (windows)
+        {
+            // The script relaunches itself with RunAs unless -NoElevate is set, then waits and returns that exit code.
+            // A 32-bit process starts the 64-bit host via SysNative so the script is not looking at the 32-bit registry.
+            start.FileName = ScriptPlans.Powershell64(
                 Environment.GetEnvironmentVariable("WINDIR"),
                 Environment.Is64BitOperatingSystem,
                 Environment.Is64BitProcess);
-            logRelative = Path.Combine("cache", "collect-last.log");
-            var logFull = store.Full(logRelative);
-            var runnerRelative = Path.Combine("cache", "collect-runner.ps1");
-            store.WriteText(runnerRelative, ScriptPlans.WindowsRunnerScript(powershell, script, answers, redact, noElevate: false, logFull));
-            start = new ProcessStartInfo
-            {
-                FileName = powershell,
-                WorkingDirectory = scriptDir,
-                UseShellExecute = true,
-                Verb = "runas"
-            };
-            start.ArgumentList.Clear();
-            start.Arguments = "-NoProfile -ExecutionPolicy Bypass -File " + ScriptPlans.QuoteCmd(store.Full(runnerRelative));
-        }
-        else if (windows)
-        {
-            start = new ProcessStartInfo
-            {
-                FileName = ScriptPlans.Powershell64(
-                    Environment.GetEnvironmentVariable("WINDIR"),
-                    Environment.Is64BitOperatingSystem,
-                    Environment.Is64BitProcess),
-                WorkingDirectory = scriptDir,
-                UseShellExecute = false
-            };
-            foreach (var arg in ScriptPlans.WindowsArguments(script, answers, redact, noElevate: true))
+            foreach (var arg in ScriptPlans.WindowsArguments(script, answers, redact, noElevate: !elevate, scriptDir))
             {
                 start.ArgumentList.Add(arg);
             }
         }
         else
         {
-            start = new ProcessStartInfo
-            {
-                FileName = File.Exists("/bin/bash") ? "/bin/bash" : "bash",
-                WorkingDirectory = scriptDir,
-                UseShellExecute = false
-            };
+            start.FileName = File.Exists("/bin/bash") ? "/bin/bash" : "bash";
             foreach (var arg in ScriptPlans.MacArguments(script, answers, redact))
             {
                 start.ArgumentList.Add(arg);
             }
         }
-        if (!start.UseShellExecute)
-        {
-            start.Environment.Remove("NVD_API_KEY");
-        }
+        start.Environment.Remove("NVD_API_KEY");
 
         ProcessResult result;
         try
@@ -291,15 +279,11 @@ public static class ScriptCollector
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            return Fail(1, "The administrator window was not opened. Continuing was not possible. " + ex.Message);
+            return Fail(1, "The collection script could not be started. " + ex.Message);
         }
 
         var combined = result.Stdout + "\n" + result.Stderr;
-        if (logRelative is not null && store.Exists(logRelative))
-        {
-            combined = store.ReadText(logRelative) + "\n" + combined;
-        }
-        else if (!string.IsNullOrWhiteSpace(combined))
+        if (!string.IsNullOrWhiteSpace(combined))
         {
             try
             {
@@ -311,65 +295,7 @@ public static class ScriptCollector
             }
         }
 
-        var reported = ScriptPlans.ReadReportJson(combined);
-        string? jsonPath = null;
-        if (!string.IsNullOrWhiteSpace(reported))
-        {
-            try
-            {
-                jsonPath = store.Full(reported);
-            }
-            catch (InvalidOperationException)
-            {
-                return Fail(1, "The collection script named a report outside the USB stick. That file was not used.\n" + ScriptPlans.Tail(combined));
-            }
-        }
-        jsonPath ??= NewestReport(store, scriptDir, answers, started);
-        if (jsonPath is null || result.ExitCode != 0 && !File.Exists(jsonPath))
-        {
-            var tail = ScriptPlans.Tail(combined);
-            var message = "The collection script stopped before it wrote a report. Nothing from off the stick was used.";
-            if (tail.Length > 0)
-            {
-                message += "\n" + tail;
-            }
-            return new CollectResult { Ok = false, Code = result.ExitCode == 0 ? 1 : result.ExitCode, Message = message, Output = combined };
-        }
-        if (!File.Exists(jsonPath))
-        {
-            return Fail(1, "The collection script named a report that is not on the stick.\n" + ScriptPlans.Tail(combined));
-        }
-        return new CollectResult { Ok = true, JsonPath = jsonPath, Output = combined };
-    }
-
-    private static string? NewestReport(UsbStore store, string scriptDir, VisitAnswers answers, DateTime startedUtc)
-    {
-        var reports = Path.Combine(scriptDir, "Reports");
-        if (!Directory.Exists(reports))
-        {
-            return null;
-        }
-        var prefix = "FCS-Report_" + answers.DeviceLabel + "_";
-        var client = SafeNames.ClientFolder(answers.ClientName);
-        var match = Directory.EnumerateFiles(reports, "FCS-Report_*.json", SearchOption.AllDirectories)
-            .Select(path => new FileInfo(path))
-            .Where(info => info.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            .Where(info => info.LastWriteTimeUtc >= startedUtc)
-            .OrderByDescending(info => info.LastWriteTimeUtc)
-            .ThenByDescending(info => client is not null && info.FullName.Contains(client, StringComparison.OrdinalIgnoreCase))
-            .FirstOrDefault();
-        if (match is null)
-        {
-            return null;
-        }
-        try
-        {
-            return store.Full(match.FullName);
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
+        return ScriptPlans.Interpret(result.ExitCode, combined, path => store.Full(path), File.Exists);
     }
 
     private static CollectResult Fail(int code, string message) =>

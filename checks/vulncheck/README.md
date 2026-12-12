@@ -58,11 +58,11 @@ This program is a .NET 10 single-file program. SmartScreen will say the publishe
 
 It asks the visit questions first. On a required question, a blank Enter asks again. A second blank Enter in a row stops with `Stopped, no report written.` A wrong answer (not a blank) asks again and shows the hint. It does not count as one of the blanks.
 
-It then asks `Run with admin rights for a full check? (Y/n)`. Enter or Y opens the collection script with the 64-bit Windows PowerShell (`System32`, or `SysNative` if this program is 32-bit) and waits for that window. N runs the script with `-NoElevate` and says that BitLocker, Secure Boot, TPM, and sign-in history need an administrator. Paths with spaces, including `D:\Folsom Cyber Shield\Windows`, are quoted.
+It then asks `Run with admin rights for a full check? (Y/n)`. Enter or Y starts 64-bit Windows PowerShell (`System32`, or `SysNative` if this program is 32-bit) and does not pass `-NoElevate`. The collection script then opens the administrator window itself, waits, and returns that window's exit code. N passes `-NoElevate` and says that BitLocker, Secure Boot, TPM, and sign-in history need an administrator. The answers are passed as parameters, including `-Authorized Y`, and `-ReportRoot` is the `Windows` folder (for example `D:\Folsom Cyber Shield\Windows`). Paths with spaces are quoted.
 
-When you start it by double-click, it waits with `Press Enter to close` after the report path or the error. `--noninteractive` skips that wait.
+Exit 0 means a report was written. The last line is `REPORT_JSON=<full path>`, and that is the only collection file this program reads. Exit 2 means the script stopped and no report was written. This program says `Stopped, no report written.` and does not treat that as a crash. The script's output is saved on the stick as `cache\collect-last.log`.
 
-The script's last line `REPORT_JSON=<path>` is the collection file it uses. If that line is missing, it uses the newest JSON under `Windows\Reports` for this device written during the run. The script's output is saved on the stick as `cache\collect-last.log`, and the last lines are shown if the script fails.
+When you start it by double-click, it waits with `Press Enter to close` after the report path or the error. `--noninteractive` skips that wait. `--no-elevate` skips the administrator window.
 
 ```text
 Windows\fcs-vulncheck.exe

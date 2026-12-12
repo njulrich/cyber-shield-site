@@ -207,13 +207,13 @@ public class GuardTests
             Technician = "Nick Ulrich",
             Generated = new DateTimeOffset(2026, 12, 11, 15, 30, 0, TimeSpan.Zero)
         };
-        var windows = ScriptPlans.WindowsArguments("Invoke-FCSAssessment.ps1", answers, false, noElevate: true);
+        var windows = ScriptPlans.WindowsArguments("Invoke-FCSAssessment.ps1", answers, false, noElevate: true, @"D:\Folsom Cyber Shield\Windows");
         Assert.Contains("-NonInteractive", windows);
-        Assert.Contains("-Authorized", windows);
         Assert.Contains("-NoNetwork:$true", windows);
         Assert.Contains("-NoElevate", windows);
-        Assert.DoesNotContain("--allow-network", windows);
         Assert.Equal("Y", windows[windows.ToList().IndexOf("-Authorized") + 1]);
+        Assert.Equal(@"D:\Folsom Cyber Shield\Windows", windows[windows.ToList().IndexOf("-ReportRoot") + 1]);
+        Assert.DoesNotContain("--allow-network", windows);
         var mac = ScriptPlans.MacArguments("fcs-assessment.sh", answers, true);
         Assert.Contains("--no-network", mac);
         Assert.Contains("--redact", mac);

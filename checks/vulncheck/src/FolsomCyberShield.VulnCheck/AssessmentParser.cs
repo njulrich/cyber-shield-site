@@ -18,9 +18,23 @@ public static class AssessmentParser
             DeviceLabel = ReadString(root, "deviceLabel"),
             Sample = root.TryGetProperty("sample", out var sample) && sample.ValueKind == JsonValueKind.True
         };
-        if (picture.DeviceLabel.Length == 0 && root.TryGetProperty("header", out var header))
+        if (root.TryGetProperty("header", out var header))
         {
-            picture.DeviceLabel = ReadString(header, "deviceLabel");
+            if (picture.DeviceLabel.Length == 0)
+            {
+                picture.DeviceLabel = ReadString(header, "deviceLabel");
+            }
+            picture.SignedInUser = ReadString(header, "signedInUser");
+            picture.ElevatedAs = ReadString(header, "elevatedAs");
+            if (picture.SignedInUser.Length > 0)
+            {
+                picture.IdentityTokens.Add(picture.SignedInUser);
+            }
+            if (picture.ElevatedAs.Length > 0 &&
+                !picture.ElevatedAs.Equals("not elevated", StringComparison.OrdinalIgnoreCase))
+            {
+                picture.IdentityTokens.Add(picture.ElevatedAs);
+            }
         }
         if (picture.Platform.Equals("windows", StringComparison.OrdinalIgnoreCase))
         {

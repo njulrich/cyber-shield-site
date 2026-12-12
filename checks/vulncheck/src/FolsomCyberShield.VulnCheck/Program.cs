@@ -145,17 +145,10 @@ public static class Program
         }
         else
         {
-            var elevate = false;
-            if (OperatingSystem.IsWindows())
+            var elevate = !options.NoElevate;
+            if (OperatingSystem.IsWindows() && !options.NoElevate && !options.Elevate && !options.Intake.NonInteractive)
             {
-                if (options.Elevate)
-                {
-                    elevate = true;
-                }
-                else if (!options.NoElevate && !options.Intake.NonInteractive)
-                {
-                    elevate = AskFullCheck(Prompt, line => io.Output.WriteLine(line));
-                }
+                elevate = AskFullCheck(Prompt, line => io.Output.WriteLine(line));
             }
             var collected = await ScriptCollector.RunAsync(store, exeDir, answers, options.Redact, elevate, line => io.Output.WriteLine(line), io.Processes, CancellationToken.None);
             if (!collected.Ok)

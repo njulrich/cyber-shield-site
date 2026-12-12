@@ -12,14 +12,23 @@ public class LaunchTests
 
         var answers = SampleAnswers();
         var script = @"D:\Folsom Cyber Shield\Windows\Invoke-FCSAssessment.ps1";
-        var runner = ScriptPlans.WindowsRunnerScript(system32, script, answers, redact: false, noElevate: false, @"D:\Folsom Cyber Shield\cache\collect-last.log");
-        Assert.Contains("'D:\\Folsom Cyber Shield\\Windows\\Invoke-FCSAssessment.ps1'", runner);
-        Assert.Contains("-NonInteractive", runner);
-        Assert.DoesNotContain("-NoElevate", runner);
+        var root = @"D:\Folsom Cyber Shield\Windows";
+        var full = ScriptPlans.WindowsArguments(script, answers, false, noElevate: false, root);
+        Assert.DoesNotContain("-NoElevate", full);
+        Assert.Equal("Y", full[full.ToList().IndexOf("-Authorized") + 1]);
+        Assert.Equal(root, full[full.ToList().IndexOf("-ReportRoot") + 1]);
+        Assert.Equal(script, full[full.ToList().IndexOf("-File") + 1]);
+        Assert.Equal(ScriptPlans.QuoteCmd(root), "\"" + root + "\"");
         Assert.Equal(@"D:\Folsom Cyber Shield\Windows\Reports\a.json", ScriptPlans.ReadReportJson("noise\nREPORT_JSON=D:\\Folsom Cyber Shield\\Windows\\Reports\\a.json\n"));
-        var unelevated = ScriptPlans.WindowsArguments(script, answers, false, noElevate: true);
-        Assert.Contains("-NoElevate", unelevated);
-        Assert.Equal(script, unelevated[unelevated.ToList().IndexOf("-File") + 1]);
+        var stopped = ScriptPlans.Interpret(2, "Stopped, no report written.", path => path, File.Exists);
+        Assert.False(stopped.Ok);
+        Assert.Equal(2, stopped.Code);
+        Assert.Equal(Intake.StoppedBeforeReport, stopped.Message);
+        var ok = ScriptPlans.Interpret(0, "REPORT_JSON=" + script, path => path, _ => true);
+        Assert.True(ok.Ok);
+        Assert.Equal(script, ok.JsonPath);
+        var missingLine = ScriptPlans.Interpret(0, "finished without the line", path => path, _ => true);
+        Assert.False(missingLine.Ok);
     }
 
     [Fact]
@@ -67,6 +76,8 @@ public class SectionTests
     public void Sample_adds_removed_account_task_and_hardening_without_a_low_extension_row()
     {
         var picture = AssessmentParser.Parse(File.ReadAllText(RepoPaths.SampleAssessment("windows")));
+        Assert.Equal("Jordan", picture.SignedInUser);
+        Assert.Equal("not elevated", picture.ElevatedAs);
         Assert.NotNull(picture.Facts);
         Assert.Contains(picture.Config, row => row.Finding.Contains("removed account", StringComparison.OrdinalIgnoreCase) && row.CveDisplay == "n/a" && row.Kev == "n/a");
         Assert.Contains(picture.Config, row => row.Finding.Contains("User Account Control is off", StringComparison.Ordinal) && row.Kev == "n/a");

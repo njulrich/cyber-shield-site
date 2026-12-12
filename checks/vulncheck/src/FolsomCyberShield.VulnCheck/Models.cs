@@ -125,6 +125,8 @@ public sealed class DevicePicture
     public string Platform { get; set; } = "";
     public string DeviceLabel { get; set; } = "";
     public string ComputerName { get; set; } = "";
+    public string SignedInUser { get; set; } = "";
+    public string ElevatedAs { get; set; } = "";
     public List<string> Serials { get; } = new();
     public List<string> IdentityTokens { get; } = new();
     public bool Sample { get; set; }

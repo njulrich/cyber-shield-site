@@ -490,6 +490,8 @@ public static class ReportWriter
             ["authorizationOnFile"] = "Signed authorization on file",
             ["concern"] = "Main concern",
             ["technician"] = "Technician",
+            ["signedInUser"] = "User signed in",
+            ["elevatedAs"] = "Elevated as",
             ["generated"] = "Date"
         };
         foreach (var pair in report.Header)
